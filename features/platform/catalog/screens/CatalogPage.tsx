@@ -109,7 +109,7 @@ function TreatmentRow({ treatment, options }: { treatment: CatalogTreatment; opt
     <li className="grid gap-3 p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:px-5">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <Link href={`/dashboard/platform/catalog/${treatment.id}`} className="min-w-0 truncate text-base font-semibold hover:underline">{treatment.name}</Link>
+          <Link href={`/dashboard/platform/catalog/${treatment.id}`} className="-my-2 min-w-0 truncate py-2 text-base font-semibold hover:underline">{treatment.name}</Link>
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <StatusDot tone={treatment.status === 'inactive' ? 'zinc' : online ? 'violet' : 'emerald'} />
             {treatment.status === 'inactive' ? 'Inactive' : online ? 'Online' : 'Staff booking only'}
