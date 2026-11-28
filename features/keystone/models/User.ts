@@ -3,7 +3,7 @@ import { denyAll } from '@keystone-6/core/access'
 import { password, relationship, select, text } from '@keystone-6/core/fields'
 import { activeListPermissions, rules } from '../access'
 import { canUpdateOwnPassword } from '../userPasswordAccess'
-import { isCustomerCreation } from '../customerCreation'
+import { isBookedClientCreation, isCustomerCreation } from '../customerCreation'
 import { trackingFields } from './trackingFields'
 import { capabilitiesWithinGrantAuthority, hasRoleAssignmentChange } from '../roleGrantPolicy'
 
@@ -25,6 +25,7 @@ export const User = list({
       return addValidationError('Unauthenticated user creation is limited to the one-time init account')
     }
     if (!resolvedData.role && !resolvedData.practice && !resolvedData.locations && resolvedData.status === undefined) return
+    if (operation === 'create' && isBookedClientCreation(context, resolvedData)) return
     const actor = context.session?.itemId ? await context.sudo().query.User.findOne({ where: { id: context.session.itemId }, query: 'id status practice { id } role { id canManagePeople canManageRoles canAccessDashboard canManageOnboarding canManagePractice canSchedule canReadClients canManageClinical canManageSensitiveRecords canManageInventory canManageFinance canManageCommunications canViewReports canManageIntegrations }' }) : null
     if (!actor || actor.status !== 'active' || actor.role?.canManagePeople !== true || !actor.practice?.id) return addValidationError('Active people-management authority is required')
     if (Object.prototype.hasOwnProperty.call(resolvedData, 'practice')) {

@@ -9,6 +9,7 @@ import { evaluateProviderAuthority, recordAuthorityDecision } from "../clinicalA
 import { assertActiveActor, bounded, evidenceHash, requireActorPractice } from "../workflowAuth";
 import { serializableWorkflow } from "./serializableWorkflow";
 import { guestAccessToken } from "../lib/guestAccess";
+import { withinBookedClientCreation } from "../customerCreation";
 import { assertPlanStaffMembership } from "./treatmentPlanApproval";
 import { assertNewPlanBooking, loadPlanBookingEvidence, planBookingSnapshot, type PlanBookingInput } from "./planBookingEvidence";
 
@@ -38,6 +39,7 @@ async function resolveAuthorizedClient(
   sessionUserId?: string,
   isOperator = false,
   practiceId?: string,
+  transactionContext?: Context,
 ) {
   // Public requests remain guest bookings. They must never claim an existing
   // client identity merely by knowing an email address.
@@ -54,18 +56,19 @@ async function resolveAuthorizedClient(
   }
 
   if (!user && isOperator) {
-    // Identity creation is people administration, not ordinary booking authority.
-    // The User hook independently revalidates this capability and tenant.
-    user = await sudo.query.User.createOne({
+    // Booking a walk-in or phone client is front-desk work: the scope below lets a scheduler
+    // create that one client (own practice, no role). The User hook checks it again.
+    if (!practiceId || !transactionContext) throw new Error("Booking scope is unavailable");
+    user = await withinBookedClientCreation(transactionContext, { practiceId, email: input.email, name: input.name }, () => sudo.query.User.createOne({
       data: {
         name: input.name,
         email: input.email,
         phone: input.phone || "",
         password: guestPassword(),
-        practice: practiceId ? { connect: { id: practiceId } } : undefined,
+        practice: { connect: { id: practiceId } },
       },
       query: "id name email phone",
-    });
+    }));
   }
   if (!user) throw new Error("Signed-in client account could not be found");
 
@@ -313,6 +316,7 @@ export async function bookAppointmentTransaction(context: Context, args: Booking
           operator ? undefined : context.session?.itemId,
           Boolean(operator),
           practiceId,
+          transactionContext,
         );
 
         if (moving) {
