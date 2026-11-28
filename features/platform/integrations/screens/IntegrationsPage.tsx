@@ -20,17 +20,13 @@ export async function IntegrationsPage() {
     );
   }
 
-  const failedWebhooks = result.webhooks.filter((hook) => hook.status !== 'processed').length;
-  const attention = failedWebhooks;
-
   return (
     <PlatformPage breadcrumbs={breadcrumbs}>
-      <PageHeader title="Integrations" icon={PlugZap} status={<TitleStatus tone={attention ? 'rose' : 'emerald'}>{attention ? `${attention} need attention` : 'No failures'}</TitleStatus>} />
+      <PageHeader title="Integrations" icon={PlugZap} />
 
       <MetricStrip items={[
         { label: 'Payment methods on', value: result.providers.filter((provider) => provider.isInstalled).length, tone: 'emerald' },
         { label: 'Email delivery', value: result.email.configured ? 'On' : 'Off', tone: result.email.configured ? 'emerald' : 'amber' },
-        { label: 'Payment webhooks needing attention', value: failedWebhooks, tone: failedWebhooks ? 'rose' : 'zinc' },
       ]} />
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -57,7 +53,7 @@ export async function IntegrationsPage() {
         </Panel>
 
         <Panel title="Email">
-          <div className="flex items-center gap-2 text-sm"><StatusDot tone={result.email.configured ? 'emerald' : 'amber'} />{result.email.configured ? 'Booking receipts and gift card emails are sent' : 'Email is off: booking receipts and reminders are not sent'}</div>
+          <div className="flex items-center gap-2 text-sm"><StatusDot tone={result.email.configured ? 'emerald' : 'amber'} />{result.email.configured ? 'Booking receipts and gift card emails are sent' : 'Email is off: booking receipts and gift card emails are not sent'}</div>
           {!result.email.configured ? <p className="mt-2 text-xs text-muted-foreground">Needs SMTP_HOST and SMTP_FROM on the server.</p> : null}
         </Panel>
       </div>
@@ -67,8 +63,8 @@ export async function IntegrationsPage() {
           <ul className="grid gap-2 text-sm">
             {result.webhooks.map((hook) => (
               <li key={hook.id} className="flex flex-wrap items-center justify-between gap-2">
-                <span className="flex items-center gap-2"><StatusDot tone={hook.status === 'processed' ? 'emerald' : 'amber'} />{hook.type || 'Webhook'} · {hook.provider?.name || 'Provider'}</span>
-                <span className="text-xs tabular-nums text-muted-foreground"><RelativeAge value={hook.processedAt} /></span>
+                <span className="flex items-center gap-2"><StatusDot tone={hook.status === 'processed' ? 'emerald' : 'zinc'} />{hook.type || 'Webhook'} · {hook.provider?.name || 'Provider'}</span>
+                <span className="text-xs tabular-nums text-muted-foreground">{hook.status === 'processed' ? 'Applied' : 'No change needed'} · <RelativeAge value={hook.processedAt} /></span>
               </li>
             ))}
           </ul>
