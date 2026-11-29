@@ -60,6 +60,7 @@ const SAFE_PAYMENT_ERRORS = new Set([
   "Payment can be refunded only in full while the gift card is unspent",
   "Gift card refund exceeds its original value",
   "Gift card not found",
+  "The gift card part of this payment was already returned",
   "Appointment is not eligible for payment",
   "Appointment already has a payment",
   "Appointment has no payable line items",
@@ -338,14 +339,18 @@ export const refundPayment = graphql.field({
       const session = await loadSession(sudo, paymentSessionId);
       if (!session?.provider || !session.providerReference || !session.payment) throw new Error("Payment session not found");
       const initialData = session.data && typeof session.data === "object" ? session.data as Record<string, any> : {};
-      if (initialData.purpose === "controlled_checkout" && giftCardRestorable(initialData) > 0) {
+      if (initialData.purpose === "controlled_checkout" && typeof initialData.giftCardId === "string") {
         // Cash is handed back at the desk and recorded outside the dashboard; the gift card part is returned here.
         const key = (idempotencyKey || "").trim();
         if (key.length < 12 || key.length > 200) throw new Error("Idempotency key is invalid");
+        const giftKey = `${aggregateIdempotencyKey(actor.practiceId, `refund:${key}`)}:gift-card`;
+        // A repeated request answers the same as the first and moves nothing.
+        if ((await sudo.query.GiftCardTransaction.findMany({ where: { idempotencyKey: { equals: giftKey } }, take: 1, query: "id" }))[0]) return { success: true, refundId: null, error: null, status: "refunded" };
+        if (giftCardRestorable(initialData) <= 0) throw new Error("The gift card part of this payment was already returned");
         const restore = amount ?? giftCardRestorable(initialData);
         if (!Number.isInteger(restore) || restore <= 0) throw new Error("Invalid refund amount");
         if (restore > giftCardRestorable(initialData)) throw new Error("Refund exceeds what is still refundable");
-        await restoreGiftCardFromRefund(sudo, { practiceId: actor.practiceId, sessionId: session.id, amount: restore, appointmentId: session.appointment?.id, reason, idempotencyKey: `${aggregateIdempotencyKey(actor.practiceId, `refund:${key}`)}:gift-card` });
+        await restoreGiftCardFromRefund(sudo, { practiceId: actor.practiceId, sessionId: session.id, amount: restore, appointmentId: session.appointment?.id, reason, idempotencyKey: giftKey });
         return { success: true, refundId: null, error: null, status: "refunded" };
       }
       if (initialData.purpose !== "appointment_deposit") throw new Error("Use the controlled settlement reversal workflow");

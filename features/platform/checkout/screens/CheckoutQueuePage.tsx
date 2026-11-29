@@ -223,8 +223,8 @@ function RecordedCheckout({ appointment }: { appointment: CheckoutAppointment })
   const clientName = appointment.client?.user?.name || appointment.guest?.name || (appointment.client ? 'Client unavailable' : 'Guest request');
   const isGuest = !appointment.client?.user?.name && Boolean(appointment.guest?.name);
   return (
-    <article className="grid min-w-0 gap-4 rounded-[6px] border bg-background p-4 md:p-5">
-      <div className="flex items-start gap-3">
+    <article className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 rounded-[6px] border bg-background p-4 md:p-5">
+      <div className="flex flex-wrap items-start gap-3">
         <Avatar name={clientName} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -233,7 +233,7 @@ function RecordedCheckout({ appointment }: { appointment: CheckoutAppointment })
           </div>
           <p className="mt-0.5 text-sm text-muted-foreground">{formatTime(appointment.startTime, appointment.location?.timezone || 'UTC')}</p>
         </div>
-        {payment ? <Track><PillLink href={`/dashboard/payments/${payment.id}`} size="sm">Payment record</PillLink></Track> : null}
+        {payment ? <Track><PillLink href={`/dashboard/platform/payments/${payment.id}`} size="sm">Payment record</PillLink></Track> : null}
       </div>
       {payment ? (
         <dl className="grid grid-cols-2 gap-3 rounded-[6px] border p-3 sm:grid-cols-3">
