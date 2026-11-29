@@ -47,3 +47,12 @@ test("checkout spends the card in the same transaction as the payment, and refun
   const refunds = readFileSync(new URL("./mutations/processPayment.ts", import.meta.url), "utf8");
   assert.match(refunds, /restoreGiftCardFromRefund\(sudo/);
 });
+
+test("gift card ledger rows are always positive, as the database requires", () => {
+  const rule = readFileSync(new URL("../../migrations/20261107170000_medspa_money_time_and_payment_reference/migration.sql", import.meta.url), "utf8");
+  assert.match(rule, /"GiftCardTransaction_amount_positive_check" CHECK \("amount" > 0\)/);
+  for (const file of ["./giftCardRedemption.ts", "./mutations/purchaseGiftCard.ts"]) {
+    const source = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /amount: -|\? -args\.amount/, `${file} must not write a negative ledger amount`);
+  }
+});

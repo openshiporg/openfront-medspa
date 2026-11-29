@@ -35,7 +35,7 @@ export const GiftCardTransaction = list({
     amount: integer({
       validation: { isRequired: true },
       ui: {
-        description: "Transaction amount (positive for purchase/refund, negative for redemption)",
+        description: "Transaction amount, always positive. The type says whether it added to or came off the card",
       },
     }),
 

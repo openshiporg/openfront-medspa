@@ -272,7 +272,7 @@ function GiftCardsTab({ rows }: { rows: GiftCardRow[] }) {
                   {row.transactions.map((tx) => (
                     <li key={tx.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
                       <span className="capitalize">{tx.type}{tx.notes ? <span className="normal-case text-muted-foreground"> · {tx.notes}</span> : null}</span>
-                      <span className="tabular-nums">{Number(tx.amount || 0) < 0 ? '−' : '+'}{usd(Math.abs(Number(tx.amount || 0)))} · {date(tx.createdAt)}</span>
+                      <span className="tabular-nums">{tx.type === 'redemption' || Number(tx.amount || 0) < 0 ? '−' : '+'}{usd(Math.abs(Number(tx.amount || 0)))} · {date(tx.createdAt)}</span>
                     </li>
                   ))}
                 </ul>

@@ -257,7 +257,7 @@ export async function applyGiftCardBalanceTransaction(
       const transaction = await sudo.query.GiftCardTransaction.createOne({
         data: {
           practice: { connect: { id: actor.practiceId } }, giftCard: { connect: { id: giftCard.id } }, type: args.action,
-          amount: args.action === "redemption" ? -args.amount : args.amount,
+          amount: args.amount, // always positive (database rule); the type says which way it moved
           appointment: args.appointmentId ? { connect: { id: args.appointmentId } } : undefined,
           idempotencyKey: args.idempotencyKey, notes: args.reason?.trim() || "",
         },

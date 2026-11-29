@@ -31,7 +31,7 @@ export async function redeemGiftCardAtCheckout(sudo: Sudo, input: { practiceId: 
   if (applied !== input.amount) throw new Error(GIFT_CARD_REFUSALS.spent);
   await sudo.query.GiftCardTransaction.createOne({
     data: {
-      practice: { connect: { id: input.practiceId } }, giftCard: { connect: { id: card.id } }, type: "redemption", amount: -applied,
+      practice: { connect: { id: input.practiceId } }, giftCard: { connect: { id: card.id } }, type: "redemption", amount: applied, // always positive (database rule); the type says which way it moved
       appointment: { connect: { id: input.appointmentId } }, idempotencyKey: input.idempotencyKey, notes: "Used at checkout",
     },
     query: "id",
