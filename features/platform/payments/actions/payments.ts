@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { keystoneClient } from '@/features/dashboard/lib/keystoneClient';
+import { giftCardRestorable } from '@/features/keystone/giftCardTender';
 import { PAYMENT_STATUSES, paymentNoteLabel, type PaymentDetailRead, type PaymentFilters, type PaymentList, type RefundRoute } from '../types';
 
 const ROW_FIELDS = `
@@ -55,6 +56,8 @@ function refundRouteFor(session: any): RefundRoute {
   if (!session) return null;
   if (purpose === 'appointment_deposit' || purpose === 'checkout_card') return 'deposit';
   if (purpose === 'gift_card' && session.data?.channel === 'online') return 'deposit';
+  // A cash checkout partly paid by gift card: the gift card part can be put back from here.
+  if (purpose === 'controlled_checkout' && giftCardRestorable(session.data) > 0) return 'deposit';
   return null;
 }
 
@@ -90,7 +93,8 @@ export async function getPayment(id: string): Promise<PaymentDetailRead> {
   const appliedDeposit = payment.session?.data?.purpose === 'checkout_card'
     ? ((payment.appointment as any)?.paymentSessions || []).filter((d: any) => d.data?.purpose === 'appointment_deposit' && d.data?.appliedCheckoutPaymentId === payment.id && ['completed', 'partially_refunded'].includes(d.status)).reduce((sum: number, d: any) => sum + Math.max(0, Number(d.amount || 0) - Number(d.payment?.refundedAmount || 0)), 0)
     : 0;
-  return { status: 'loaded', payment: { ...payment, appliedDeposit, lines }, refundRoute: refundRouteFor(payment.session) };
+  const giftCard = payment.session?.data?.giftCardId ? { last4: String(payment.session.data.giftCardLast4 || ''), applied: Number(payment.session.data.giftCardApplied || 0), restorable: giftCardRestorable(payment.session.data) } : null;
+  return { status: 'loaded', payment: { ...payment, appliedDeposit, giftCard, lines }, refundRoute: refundRouteFor(payment.session) };
 }
 
 export async function refundPaymentAction(input: { paymentId: string; paymentSessionId: string; route: 'deposit' | 'settlement'; amount: number; reason: string; idempotencyKey: string }) {

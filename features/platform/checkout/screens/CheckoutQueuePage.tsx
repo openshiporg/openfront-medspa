@@ -12,6 +12,7 @@ import {
   getPackageRedemptionOptions,
 } from '../actions/checkout';
 import { ChargeCardButton } from '../components/CardCheckoutControls';
+import { GiftCardTender } from '../components/GiftCardTender';
 
 function formatTime(value?: string | null, timeZone = 'UTC') {
   if (!value) return 'Unscheduled';
@@ -170,6 +171,7 @@ export function CheckoutCard({ appointment, products }: { appointment: CheckoutA
             Discount reason
             <input name="discountReason" maxLength={1000} className={inputClass} />
           </label>
+          <GiftCardTender disabled={!checkoutEligible} />
 
           {!checkoutEligible && blockedReasons.length > 0 && (
             <ul role="status" className="grid gap-1.5 text-xs text-amber-800 dark:text-amber-300">
@@ -211,6 +213,7 @@ function SummaryRow({ label, value, strong = false }: { label: string; value: st
 function RecordedCheckout({ appointment }: { appointment: CheckoutAppointment }) {
   const payment = appointment.payment;
   const lines = appointment.transaction?.lineItems || [];
+  const giftCardApplied = Number(appointment.transaction?.metadata?.giftCardApplied || 0);
   function amount(value: number | null | undefined) {
     if (!Number.isSafeInteger(value) || !payment?.currencyCode || !/^[A-Z]{3}$/.test(payment.currencyCode)) return 'Unavailable';
     if (payment.currencyCode !== 'USD') return `${value} ${payment.currencyCode} minor units`;
@@ -234,8 +237,9 @@ function RecordedCheckout({ appointment }: { appointment: CheckoutAppointment })
       </div>
       {payment ? (
         <dl className="grid grid-cols-2 gap-3 rounded-[6px] border p-3 sm:grid-cols-3">
-          <Fact label="Tender">{payment.paymentMethod ? humanize(payment.paymentMethod) : 'Unavailable'}</Fact>
-          {([['Subtotal', payment.subtotal], ['Discount', payment.discount], ['Tax', payment.tax], ['Tip', payment.tip], ['Total', payment.totalAmount], ['Refunded', payment.refundedAmount]] as const).map(([label, value]) => <Fact key={label} label={label}><span className="tabular-nums">{amount(value)}</span></Fact>)}
+          <Fact label="Tender">{payment.paymentMethod ? humanize(payment.paymentMethod) : 'Unavailable'}{giftCardApplied > 0 && payment.paymentMethod !== 'gift_card' ? ' + gift card' : ''}</Fact>
+          {giftCardApplied > 0 ? <Fact label="Paid by gift card"><span className="tabular-nums">{amount(giftCardApplied)}</span></Fact> : null}
+          {([['Subtotal', payment.subtotal], ['Discount', payment.discount], ['Tax', payment.tax], ['Tip', payment.tip], [giftCardApplied > 0 ? 'Collected' : 'Total', payment.totalAmount], ['Refunded', payment.refundedAmount]] as const).map(([label, value]) => <Fact key={label} label={label}><span className="tabular-nums">{amount(value)}</span></Fact>)}
         </dl>
       ) : <p role="status" className="text-sm text-muted-foreground">Transaction recorded; payment receipt unavailable.</p>}
       {lines.length ? (

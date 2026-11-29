@@ -16,7 +16,7 @@ import { medspaAppointmentSchedule } from '../extendGraphqlSchema/appointmentSch
 import { medspaOperationsWorkspace } from "../extendGraphqlSchema/medspaOperationsWorkspace";
 import { clientPortal } from "../extendGraphqlSchema/clientPortal";
 import { runMedSpaOnboarding } from "./runMedSpaOnboarding";
-import { completeAppointmentCheckout } from "./completeAppointmentCheckout";
+import { completeAppointmentCheckout, quoteCheckoutTender } from "./completeAppointmentCheckout";
 import { processAppointmentDeposit, transitionAppointment } from "./appointmentWorkflows";
 import { redeemClientPackage, reverseClientPackageUsage } from "./packageWorkflows";
 import { joinWaitlist, transitionWaitlistEntry } from "./waitlistWorkflows";
@@ -152,6 +152,7 @@ export const extendGraphqlSchema = graphql.extend((base) => ({
     createProviderProfile,
     publishStorefrontSettings,
     completeAppointmentCheckout,
+    quoteCheckoutTender,
     submitAppointmentReview,
     requestWaitlistSpot,
     cancelGuestAppointment,

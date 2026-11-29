@@ -5,8 +5,9 @@ import { getAppointmentWorkflowDetail } from '@/features/platform/appointments/a
 import { getCheckoutAppointment } from '../actions/checkout';
 import { CheckoutCard } from './CheckoutQueuePage';
 import { CardPaymentStatus } from '../components/CardCheckoutControls';
+import { GIFT_CARD_REFUSALS, type GiftCardRefusal } from '@/features/keystone/giftCardTender';
 
-export async function AppointmentCheckoutWorkflowPage({ appointmentId, checkoutNotice, cardNotice }: { appointmentId: string; checkoutNotice?: 'completed' | 'failed' | null; cardNotice?: 'return' | 'cancelled' | null }) {
+export async function AppointmentCheckoutWorkflowPage({ appointmentId, checkoutNotice, cardNotice, giftCardNotice }: { appointmentId: string; giftCardNotice?: string | null; checkoutNotice?: 'completed' | 'failed' | null; cardNotice?: 'return' | 'cancelled' | null }) {
   const workflow = await getAppointmentWorkflowDetail(appointmentId);
   if (!workflow.appointment) notFound();
   const checkout = await getCheckoutAppointment(appointmentId);
@@ -14,6 +15,7 @@ export async function AppointmentCheckoutWorkflowPage({ appointmentId, checkoutN
   const title = workflow.appointment.lineItems.map((item) => item.serviceTitle).filter(Boolean).join(', ')
     || workflow.appointment.services.map((service) => service.name).filter(Boolean).join(', ')
     || 'Appointment';
+  const giftCardRefusal = giftCardNotice && giftCardNotice in GIFT_CARD_REFUSALS ? GIFT_CARD_REFUSALS[giftCardNotice as GiftCardRefusal] : null;
   const settled = checkout.status === 'loaded' && checkout.appointment.payment?.status === 'completed';
 
   return (
@@ -29,7 +31,7 @@ export async function AppointmentCheckoutWorkflowPage({ appointmentId, checkoutN
         actions={<Track><PillLink href="/dashboard/platform/checkout" variant="quiet">Queue</PillLink><PillLink href={`/dashboard/platform/appointments/${appointmentId}`}>Appointment</PillLink></Track>}
       />
 
-      {checkoutNotice === 'failed' && <Notice role="alert" tone="amber" title="Checkout was not completed">Review the appointment and payment state before retrying.</Notice>}
+      {checkoutNotice === 'failed' && <Notice role="alert" tone="amber" title={giftCardRefusal ? 'Gift card was not accepted' : 'Checkout was not completed'}>{giftCardRefusal || 'Review the appointment and payment state before retrying.'} {giftCardRefusal ? 'Nothing was charged.' : null}</Notice>}
       {checkoutNotice !== 'failed' && settled && <Notice tone="emerald" title="Payment recorded" />}
       {!settled && cardNotice === 'cancelled' && <Notice tone="amber" title="Card payment was not completed">Charge the card again or record cash.</Notice>}
       {!settled && cardNotice === 'return' && <CardPaymentStatus appointmentId={appointmentId} auto />}

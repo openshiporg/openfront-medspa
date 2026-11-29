@@ -60,7 +60,7 @@ export async function startDeskCardCheckout(context: Context, input: DeskCardInp
     quote = error;
   }
   if (!quote) throw new Error("Checkout is unavailable");
-  if (quote.total < 50) throw new Error("Nothing is due by card. Record the checkout as cash");
+  if (quote.total < 50) throw new Error(quote.giftCard?.applied ? "The gift card covers this visit. Nothing is left to charge by card" : "Nothing is due by card. Record the checkout as cash");
 
   const open = (await openDeskCardSessions(sudo, input.appointmentId)).find(row => {
     const data = dataOf(row);
@@ -109,6 +109,7 @@ function inputHash(input: DeskCardInput) {
   return createHash("sha256").update(JSON.stringify({
     a: input.appointmentId, t: input.tipAmount, d: input.discountAmount, r: input.discountReason || null,
     i: input.retailItems ?? [], p: input.clientPackageId || null, m: input.clientMembershipId || null,
+    ...(input.giftCardCode?.trim() ? { g: input.giftCardCode.trim().toUpperCase() } : {}),
   })).digest("hex");
 }
 
@@ -395,6 +396,7 @@ export const startCardCheckout = graphql.field({
     appointmentId: graphql.arg({ type: graphql.nonNull(graphql.ID) }), tipAmount: graphql.arg({ type: graphql.nonNull(graphql.Int) }),
     discountAmount: graphql.arg({ type: graphql.nonNull(graphql.Int) }), discountReason: graphql.arg({ type: graphql.String }),
     retailItems: graphql.arg({ type: graphql.JSON }), clientPackageId: graphql.arg({ type: graphql.ID }), clientMembershipId: graphql.arg({ type: graphql.ID }),
+    giftCardCode: graphql.arg({ type: graphql.String }),
   },
   async resolve(_source, args, context: Context) {
     try {

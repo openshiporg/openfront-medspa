@@ -1,4 +1,5 @@
 import { configuredTaxRate } from '@/features/keystone/checkoutInput';
+import { refusalCode } from '@/features/keystone/giftCardTender';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { keystoneClient } from '@/features/dashboard/lib/keystoneClient';
@@ -77,7 +78,7 @@ export interface CheckoutAppointment {
     service?: { id: string; name?: string | null; price?: number | null; basePrice?: number | null } | null;
   }[];
   payment?: { id: string; subtotal?: number | null; tax?: number | null; tip?: number | null; discount?: number | null; totalAmount?: number | null; refundedAmount?: number | null; currencyCode?: string | null; status?: string | null; paymentMethod?: string | null } | null;
-  transaction?: { id: string; status?: string | null; paymentStatus?: string | null; paymentMethod?: string | null; lineItems?: { id: string; itemType?: string | null; quantity?: number | null; unitPrice?: number | null; discount?: number | null; metadata?: { title?: string } | null }[] } | null;
+  transaction?: { id: string; status?: string | null; paymentStatus?: string | null; paymentMethod?: string | null; metadata?: { giftCardApplied?: number } | null; lineItems?: { id: string; itemType?: string | null; quantity?: number | null; unitPrice?: number | null; discount?: number | null; metadata?: { title?: string } | null }[] } | null;
   clientPackages?: CheckoutPackageBenefit[];
   clientMemberships?: CheckoutMembershipBenefit[];
   benefitsUnavailable?: boolean;
@@ -154,7 +155,7 @@ const CHECKOUT_APPOINTMENT_QUERY = `
     service { id }
   }
   payment { id subtotal tax tip discount totalAmount refundedAmount currencyCode status paymentMethod }
-  transaction { id status paymentStatus paymentMethod lineItems(take: 101, orderBy: { id: asc }) { id itemType quantity unitPrice discount metadata } }
+  transaction { id status paymentStatus paymentMethod metadata lineItems(take: 101, orderBy: { id: asc }) { id itemType quantity unitPrice discount metadata } }
 `;
 
 const CLIENT_PACKAGE_QUERY = `
@@ -462,8 +463,8 @@ export async function completeAppointmentCheckout(formData: FormData): Promise<v
   const response = await keystoneClient<{
     completeAppointmentCheckout: { success: boolean; transactionId?: string | null; paymentId?: string | null; error?: string | null };
   }>(`
-    mutation ControlledCheckout($appointmentId: ID!, $paymentMethod: String!, $tipAmount: Int!, $discountAmount: Int!, $discountReason: String, $retailItems: JSON, $clientPackageId: ID, $clientMembershipId: ID, $idempotencyKey: String!) {
-      completeAppointmentCheckout(
+    mutation ControlledCheckout($appointmentId: ID!, $paymentMethod: String!, $tipAmount: Int!, $discountAmount: Int!, $discountReason: String, $retailItems: JSON, $clientPackageId: ID, $clientMembershipId: ID, $idempotencyKey: String!, $giftCardCode: String) {
+      completeAppointmentCheckout(giftCardCode: $giftCardCode,
         appointmentId: $appointmentId, paymentMethod: $paymentMethod,
         tipAmount: $tipAmount, discountAmount: $discountAmount, discountReason: $discountReason, retailItems: $retailItems,
         clientPackageId: $clientPackageId, clientMembershipId: $clientMembershipId,
@@ -480,10 +481,12 @@ export async function completeAppointmentCheckout(formData: FormData): Promise<v
     clientPackageId: formData.get('clientPackageId')?.toString() || null,
     clientMembershipId: formData.get('clientMembershipId')?.toString() || null,
     idempotencyKey: `appointment-checkout:${appointmentId}`,
+    giftCardCode: formData.get('giftCardCode')?.toString().trim() || null,
   });
   if (!response.success || !response.data.completeAppointmentCheckout.success) {
     console.error('Controlled checkout failed:', response.success ? response.data.completeAppointmentCheckout.error : response.error);
-    redirect(`/dashboard/platform/checkout/${encodeURIComponent(appointmentId)}?checkout=failed`);
+    const giftCard = refusalCode(response.success ? response.data.completeAppointmentCheckout.error : null);
+    redirect(`/dashboard/platform/checkout/${encodeURIComponent(appointmentId)}?checkout=failed${giftCard ? `&giftCard=${giftCard}` : ''}`);
   }
   revalidatePath('/dashboard/platform/checkout');
   revalidatePath(`/dashboard/platform/checkout/${appointmentId}`);

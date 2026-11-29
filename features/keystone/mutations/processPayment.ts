@@ -12,6 +12,8 @@ import {
 } from "../utils/paymentProviderAdapter";
 import { enqueueRefund, processRefunds, refundableMinor, retryPracticeRefunds } from "../refunds";
 import { aggregateIdempotencyKey } from "../aggregateIdempotencyKey";
+import { giftCardRestorable, splitRefund } from "../giftCardTender";
+import { restoreGiftCardFromRefund } from "../giftCardRedemption";
 
 
 function operator(context: Context) {
@@ -56,6 +58,8 @@ async function paymentTransaction<T>(
 const SAFE_PAYMENT_ERRORS = new Set([
   "Appointment not found",
   "Payment can be refunded only in full while the gift card is unspent",
+  "Gift card refund exceeds its original value",
+  "Gift card not found",
   "Appointment is not eligible for payment",
   "Appointment already has a payment",
   "Appointment has no payable line items",
@@ -268,12 +272,18 @@ export const refundPayment = graphql.field({
           if (purpose !== "appointment_deposit" && purpose !== "checkout_card" && !(purpose === "gift_card" && sessionData.channel === "online")) throw new Error("Use the controlled settlement reversal workflow");
           const scopedKey = aggregateIdempotencyKey(actor.practiceId, `refund:${key}`);
           const replay = (await sudo.query.Refund.findMany({ where: { practice: { id: { equals: actor.practiceId } }, idempotencyKey: { equals: scopedKey } }, take: 1, query: "id payment { id } attempt { id }" }))[0];
+          // The part of a checkout paid by gift card goes back on the card, after the money tenders are returned.
+          const giftKey = `${scopedKey}:gift-card`;
+          const giftReplay = (await sudo.query.GiftCardTransaction.findMany({ where: { idempotencyKey: { equals: giftKey } }, take: 1, query: "id" }))[0];
+          if (giftReplay && !replay) return { refundId: "", attemptIds: [], replayed: true };
           if (replay) {
             // A retried request returns the original Refund, whatever state the payment has reached since.
             if (replay.payment?.id !== session.payment.id) throw new Error("Idempotency key was already used for another operation");
             return { refundId: replay.id, attemptIds: replay.attempt?.id ? [replay.attempt.id] : [], replayed: true };
           }
-          if (!["completed", "partially_refunded"].includes(session.status)) throw new Error("Completed payment not found");
+          // A fully refunded card charge can still have a gift card part left to return.
+          const giftLeft = purpose === "checkout_card" ? giftCardRestorable(sessionData) : 0;
+          if (!["completed", "partially_refunded"].includes(session.status) && !(session.status === "refunded" && giftLeft > 0)) throw new Error("Completed payment not found");
           const refunds = await sudo.query.Refund.findMany({ where: { payment: { id: { equals: session.payment.id } } }, take: 200, query: "amountMinor status" });
           const refundable = refundableMinor(session.amount, refunds as any);
           // A checkout may also return the deposit applied to it: each part refunds against its own card charge.
@@ -290,17 +300,19 @@ export const refundPayment = graphql.field({
               legs.push({ sessionId: deposit.id, paymentId: deposit.payment.id, providerReference: deposit.providerReference, currency: deposit.currency, refundable: refundableMinor(deposit.amount, depositRefunds as any), key: `${scopedKey}:${deposit.id}` });
             }
           }
-          const totalRefundable = legs.reduce((sum, leg) => sum + leg.refundable, 0);
+          const moneyRefundable = legs.reduce((sum, leg) => sum + leg.refundable, 0);
+          const totalRefundable = moneyRefundable + giftLeft;
           const refundCents = amount ?? totalRefundable;
           if (!Number.isInteger(refundCents) || refundCents <= 0) throw new Error("Invalid refund amount");
           if (refundCents > totalRefundable) throw new Error("Refund exceeds what is still refundable");
+          const split = splitRefund(refundCents, moneyRefundable);
           if (purpose === "gift_card") {
             // A sold gift card is refunded whole and only while unspent; it stops working as the refund is queued.
             const giftCard: any = await sudo.query.GiftCard.findOne({ where: { id: sessionData.giftCardId }, query: "id initialValue currentBalance" });
             if (!giftCard || giftCard.currentBalance !== giftCard.initialValue || refundCents !== session.amount) throw new Error("Payment can be refunded only in full while the gift card is unspent");
             await sudo.query.GiftCard.updateOne({ where: { id: giftCard.id }, data: { isActive: false, currentBalance: 0 }, query: "id" });
           }
-          let left = refundCents;
+          let left = split.money;
           const queuedLegs: Array<{ refundId: string; attemptId: string | null }> = [];
           for (const leg of legs) {
             const take = Math.min(left, leg.refundable);
@@ -312,8 +324,11 @@ export const refundPayment = graphql.field({
               providerReference: leg.providerReference, actorId: actor.actorId,
             }));
           }
+          if (split.giftCard > 0) await restoreGiftCardFromRefund(sudo, { practiceId: actor.practiceId, sessionId: session.id, amount: split.giftCard, appointmentId: session.appointment?.id, reason, idempotencyKey: giftKey });
           return { refundId: queuedLegs.map(leg => leg.refundId).join(","), attemptIds: queuedLegs.map(leg => leg.attemptId).filter(Boolean) as string[], replayed: false };
         });
+        // Nothing went to a processor: the whole refund was returned to the gift card.
+        if (!queued.refundId) return { success: true, refundId: null, error: null, status: "refunded" };
         // After the commit: submit right away. If this fails or the process dies, the staff Retry refunds button re-queries it.
         if (queued.attemptIds.length) await processRefunds(context, queued.attemptIds).catch(error => console.error("Refund submit failed", error));
         const refund = await context.sudo().query.Refund.findOne({ where: { id: queued.refundId.split(",")[0] }, query: "status" });
@@ -323,6 +338,16 @@ export const refundPayment = graphql.field({
       const session = await loadSession(sudo, paymentSessionId);
       if (!session?.provider || !session.providerReference || !session.payment) throw new Error("Payment session not found");
       const initialData = session.data && typeof session.data === "object" ? session.data as Record<string, any> : {};
+      if (initialData.purpose === "controlled_checkout" && giftCardRestorable(initialData) > 0) {
+        // Cash is handed back at the desk and recorded outside the dashboard; the gift card part is returned here.
+        const key = (idempotencyKey || "").trim();
+        if (key.length < 12 || key.length > 200) throw new Error("Idempotency key is invalid");
+        const restore = amount ?? giftCardRestorable(initialData);
+        if (!Number.isInteger(restore) || restore <= 0) throw new Error("Invalid refund amount");
+        if (restore > giftCardRestorable(initialData)) throw new Error("Refund exceeds what is still refundable");
+        await restoreGiftCardFromRefund(sudo, { practiceId: actor.practiceId, sessionId: session.id, amount: restore, appointmentId: session.appointment?.id, reason, idempotencyKey: `${aggregateIdempotencyKey(actor.practiceId, `refund:${key}`)}:gift-card` });
+        return { success: true, refundId: null, error: null, status: "refunded" };
+      }
       if (initialData.purpose !== "appointment_deposit") throw new Error("Use the controlled settlement reversal workflow");
       const alreadyRefunded = Number(session.payment.refundedAmount || 0);
       const refundCents = amount ?? (session.amount - alreadyRefunded);

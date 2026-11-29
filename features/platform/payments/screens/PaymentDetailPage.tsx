@@ -33,10 +33,15 @@ export async function PaymentDetailPage({ paymentId }: { paymentId: string }) {
   const { payment, refundRoute } = result;
   const total = Number(payment.totalAmount || 0);
   const refunded = Number(payment.refundedAmount || 0);
-  const refundable = Math.max(0, total - refunded) + Number((payment as any).appliedDeposit || 0);
+  const giftCard = (payment as any).giftCard as { last4: string; applied: number; restorable: number } | null;
+  // Cash is handed back at the desk; from here a cash checkout can only return its gift card part.
+  const cashCheckout = payment.session?.data?.purpose === 'controlled_checkout';
+  const moneyRefundable = cashCheckout ? 0 : Math.max(0, total - refunded) + Number((payment as any).appliedDeposit || 0);
+  const refundable = moneyRefundable + Number(giftCard?.restorable || 0);
+  const refundNote = !giftCard?.restorable ? null : cashCheckout ? `This returns up to ${usd(giftCard.restorable)} to the gift card ending ${giftCard.last4}. Hand cash back at the desk.` : `The card charge is refunded first; up to ${usd(giftCard.restorable)} goes back on the gift card ending ${giftCard.last4}.`;
   const client = payment.appointment?.client;
   const guestName = payment.appointment?.metadata?.guest?.name || null;
-  const canRefund = refundRoute && payment.session && refundable > 0 && ['completed', 'partially_refunded'].includes(payment.status || '');
+  const canRefund = refundRoute && payment.session && refundable > 0 && (['completed', 'partially_refunded'].includes(payment.status || '') || (payment.status === 'refunded' && Number(giftCard?.restorable || 0) > 0));
 
   return (
     <PlatformPage breadcrumbs={breadcrumbs} width="narrow">
@@ -45,10 +50,10 @@ export async function PaymentDetailPage({ paymentId }: { paymentId: string }) {
         icon={Banknote}
         status={<TitleStatus tone={paymentTone[payment.status || ''] || 'zinc'}>{paymentStatusLabel[payment.status || ''] || payment.status}</TitleStatus>}
         meta={<><span>{stamp(payment.processedAt || payment.createdAt)}</span><span>{paymentMethodLabel[payment.paymentMethod || ''] || payment.paymentMethod || '—'}</span>{payment.session?.provider?.name ? <span>{payment.session.provider.name}</span> : null}</>}
-        actions={canRefund && payment.session ? <Track><RefundSheet paymentId={payment.id} paymentSessionId={payment.session.id} route={refundRoute} refundable={refundable} /></Track> : null}
+        actions={canRefund && payment.session ? <Track><RefundSheet paymentId={payment.id} paymentSessionId={payment.session.id} route={refundRoute} refundable={refundable} note={refundNote} /></Track> : null}
       />
 
-      {!canRefund && refundable > 0 && ['completed', 'partially_refunded'].includes(payment.status || '') ? (
+      {(!canRefund && refundable > 0 || cashCheckout && total - refunded > 0) && ['completed', 'partially_refunded'].includes(payment.status || '') ? (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><StatusDot tone="zinc" />Refunds for this payment are recorded outside the dashboard</p>
       ) : null}
 
@@ -63,6 +68,8 @@ export async function PaymentDetailPage({ paymentId }: { paymentId: string }) {
           <Fact label="Client">{client ? <Link className="underline underline-offset-4" href={`/dashboard/platform/clients/${client.id}`}>{client.user?.name || 'Client'}</Link> : guestName ? `${guestName} (guest)` : '—'}</Fact>
           <Fact label="Appointment">{payment.appointment ? <Link className="underline underline-offset-4" href={`/dashboard/platform/appointments/${payment.appointment.id}`}>{visitTime(payment.appointment.startTime, practiceZone)}</Link> : '—'}</Fact>
           <Fact label="Receipt" wrap>{payment.receiptEmail || '—'}</Fact>
+          {giftCard?.applied ? <Fact label="Paid by gift card">{usd(giftCard.applied)} · ending {giftCard.last4}</Fact> : null}
+          {giftCard && giftCard.applied > giftCard.restorable ? <Fact label="Returned to gift card">{usd(giftCard.applied - giftCard.restorable)}</Fact> : null}
           {payment.cardLast4 ? <Fact label="Card">{payment.cardBrand || 'Card'} ···· {payment.cardLast4}</Fact> : null}
         </dl>
         {paymentNoteLabel(payment.notes) ? <p className="mt-4 text-sm text-muted-foreground">{paymentNoteLabel(payment.notes)}</p> : null}

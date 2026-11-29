@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { graphql } from "@keystone-6/core";
 import type { Context } from ".keystone/types";
 import { permissions } from "../access";
@@ -11,12 +12,16 @@ import { assertPracticeRecord, evidenceHash, requireActorPractice } from "../wor
 import { configuredTaxRate, parseRetail, type RetailInput } from "../checkoutInput";
 import { commissionMinor } from "../commissionAmount";
 import { amountDueAfterDeposit, netDepositMinor } from "../depositCheckoutCore";
+import { GIFT_CARD_REFUSALS, giftCardTender, normalizeGiftCardCode } from "../giftCardTender";
+import { findGiftCardForCheckout, redeemGiftCardAtCheckout, type CheckoutGiftCard } from "../giftCardRedemption";
 
 type CheckoutResult = { success: boolean; transactionId: string | null; paymentId: string | null; error: string | null };
 
 export type CheckoutArgs = {
   appointmentId: string; paymentMethod: string; tipAmount: number; discountAmount: number; discountReason?: string | null;
   retailItems?: unknown; clientPackageId?: string | null; clientMembershipId?: string | null; idempotencyKey: string;
+  /** A gift card pays first, up to its balance; the rest is taken by the chosen method. */
+  giftCardCode?: string | null;
 };
 export type CheckoutActor = { actorId: string; practiceId: string; canManagePractice: boolean };
 /**
@@ -25,7 +30,10 @@ export type CheckoutActor = { actorId: string; practiceId: string; canManagePrac
  * card: settle a paid Stripe Checkout; the amount Stripe collected must equal the recomputed total.
  */
 export type CheckoutMode = { kind: "cash" } | { kind: "quote" } | { kind: "card"; sessionId: string; paymentIntentId: string };
-export class CheckoutQuote extends Error { constructor(readonly total: number, readonly description: string, readonly email: string | null) { super("checkout-quote"); } }
+/** `total` is what is still to collect by cash or card, after any deposit and gift card. */
+export class CheckoutQuote extends Error {
+  constructor(readonly total: number, readonly description: string, readonly email: string | null, readonly giftCard: { last4: string; applied: number; balanceAfter: number } | null = null) { super("checkout-quote"); }
+}
 
 export async function completeAppointmentCheckoutTransaction(context: Context, args: CheckoutArgs): Promise<CheckoutResult> {
   let actor: CheckoutActor;
@@ -36,6 +44,7 @@ export async function completeAppointmentCheckoutTransaction(context: Context, a
     return { success: false, transactionId: null, paymentId: null, error: error instanceof Error ? error.message : "Appointment not found" };
   }
   if (args.paymentMethod !== "cash") return { success: false, transactionId: null, paymentId: null, error: "Card payments are taken with Charge card" };
+  if (args.giftCardCode?.trim() && !normalizeGiftCardCode(args.giftCardCode)) return { success: false, transactionId: null, paymentId: null, error: GIFT_CARD_REFUSALS.unknown };
   return runControlledCheckout(context, actor, args, { kind: "cash" });
 }
 
@@ -58,11 +67,13 @@ export async function runControlledCheckout(context: Context, actor: CheckoutAct
 
   const scopedCheckoutKey = aggregateIdempotencyKey(actor.practiceId, `checkout:${evidenceHash(args.idempotencyKey)}`);
   const tender = mode.kind === "cash" ? "cash" : "credit_card";
-  const checkoutRequestHash = evidenceHash({ practiceId: actor.practiceId, appointmentId: args.appointmentId, paymentMethod: tender, tipAmount: args.tipAmount, discountAmount: args.discountAmount, discountReason: args.discountReason?.trim() || null, retail, clientPackageId: args.clientPackageId || null, clientMembershipId: args.clientMembershipId || null });
+  const giftCardCode = normalizeGiftCardCode(args.giftCardCode);
+  const checkoutRequestHash = evidenceHash({ practiceId: actor.practiceId, appointmentId: args.appointmentId, paymentMethod: tender, tipAmount: args.tipAmount, discountAmount: args.discountAmount, discountReason: args.discountReason?.trim() || null, retail, clientPackageId: args.clientPackageId || null, clientMembershipId: args.clientMembershipId || null, ...(giftCardCode ? { giftCardCode } : {}) });
   try {
     return await serializableWorkflow(context, "medspa-domain-resource", [
       `appointment:${args.appointmentId}`,
       scopedCheckoutKey,
+      ...(giftCardCode ? [`gift-card:${giftCardCode}`] : []),
       ...(args.clientPackageId ? [`package:${args.clientPackageId}`] : []),
       ...(args.clientMembershipId ? [`membership:${args.clientMembershipId}`] : []),
       ...retail.map((item) => `product:${item.productId}`),
@@ -216,11 +227,21 @@ export async function runControlledCheckout(context: Context, actor: CheckoutAct
       if (appointment.depositPaid && depositCredit === 0 && !heldDeposits.length && Number(appointment.depositAmount || 0) > 0) {
         throw new Error("The recorded deposit has no settled payment to credit. Reconcile it from Payments first");
       }
-      const total = amountDueAfterDeposit(taxable + tax + tip, depositCredit);
+      const dueBeforeGiftCard = amountDueAfterDeposit(taxable + tax + tip, depositCredit);
+      // A gift card is a way to pay, not a discount: tax, tip and commission are unchanged, the card pays first
+      // and `total` is what is left to collect by cash or card.
+      let giftCard: CheckoutGiftCard | null = null;
+      if (args.giftCardCode?.trim()) {
+        if (!giftCardCode) throw new Error(GIFT_CARD_REFUSALS.unknown);
+        giftCard = await findGiftCardForCheckout(sudo, actor.practiceId, giftCardCode);
+      }
+      const giftCardApplied = giftCard ? giftCardTender(giftCard.balance, dueBeforeGiftCard).applied : 0;
+      const total = dueBeforeGiftCard - giftCardApplied;
       if (mode.kind === "quote") {
         const description = appointment.lineItems.map((line: any) => line.serviceTitle).filter(Boolean).join(", ") || "Appointment";
-        throw new CheckoutQuote(total, description, appointment.client?.user?.email || null);
+        throw new CheckoutQuote(total, description, appointment.client?.user?.email || null, giftCard ? { last4: giftCard.last4, applied: giftCardApplied, balanceAfter: giftCard.balance - giftCardApplied } : null);
       }
+      const giftCardFacts: Record<string, string | number> = giftCard && giftCardApplied > 0 ? { giftCardId: giftCard.id, giftCardLast4: giftCard.last4, giftCardApplied, giftCardRestored: 0 } : {};
       const now = new Date().toISOString();
 
       const transaction = await sudo.query.MedSpaTransaction.createOne({
@@ -229,9 +250,9 @@ export async function runControlledCheckout(context: Context, actor: CheckoutAct
           practice: { connect: { id: actor.practiceId } }, type: "appointment", location: { connect: { id: checkoutLocationId } },
           client: appointment.client?.id ? { connect: { id: appointment.client.id } } : undefined,
           appointment: { connect: { id: appointment.id } }, staff: appointment.provider?.id ? { connect: { id: appointment.provider.id } } : undefined,
-          tip, paymentMethod: packageCredit ? "split" : mode.kind === "card" ? "card" : "cash",
+          tip, paymentMethod: giftCardApplied > 0 ? (total > 0 || packageCredit ? "split" : "gift_card") : packageCredit ? "split" : mode.kind === "card" ? "card" : "cash",
           paymentStatus: "paid", status: "completed", completedAt: now,
-          metadata: { source: "controlled_checkout", tender, serviceSubtotal, retailSubtotal, discount, discountReason: args.discountReason?.trim() || null, membershipDiscount, packageCredit, discountAllocations: appointment.lineItems.map((line: any) => ({ lineItemId: line.id, serviceId: line.service?.id || null, ...(lineDiscountComponents.get(line.id) || { manual: 0, membership: 0, package: 0 }) })), tax, depositCredit, total },
+          metadata: { source: "controlled_checkout", tender, serviceSubtotal, retailSubtotal, discount, discountReason: args.discountReason?.trim() || null, membershipDiscount, packageCredit, discountAllocations: appointment.lineItems.map((line: any) => ({ lineItemId: line.id, serviceId: line.service?.id || null, ...(lineDiscountComponents.get(line.id) || { manual: 0, membership: 0, package: 0 }) })), tax, depositCredit, giftCardApplied, total },
         }, query: "id",
       });
 
@@ -302,7 +323,7 @@ export async function runControlledCheckout(context: Context, actor: CheckoutAct
           },
           query: "id",
         }) as { id: string };
-        await sudo.query.PaymentSession.updateOne({ where: { id: card.id }, data: { status: "completed", completedAt: now, providerReference: mode.paymentIntentId, data: { ...cardData, checkoutRequestHash, paymentIntentId: mode.paymentIntentId, checkoutUrl: null, settledAt: now, transactionId: transaction.id } }, query: "id" });
+        await sudo.query.PaymentSession.updateOne({ where: { id: card.id }, data: { status: "completed", completedAt: now, providerReference: mode.paymentIntentId, data: { ...cardData, ...giftCardFacts, checkoutRequestHash, paymentIntentId: mode.paymentIntentId, checkoutUrl: null, settledAt: now, transactionId: transaction.id } }, query: "id" });
       } else {
         const providers = await sudo.query.PaymentProvider.findMany({
           where: { practice: { id: { equals: actor.practiceId } }, adapter: { equals: "manual" }, isInstalled: { equals: true } }, take: 1,
@@ -315,14 +336,18 @@ export async function runControlledCheckout(context: Context, actor: CheckoutAct
         const confirmed = await confirmProviderPayment({ provider: providerConfig, providerReference: initiated.providerReference, amount: total, idempotencyKey: `${scopedCheckoutKey}:confirm` });
         if (confirmed.status !== "completed") throw new Error("Operator payment was not completed");
         const session = await sudo.query.PaymentSession.createOne({
-          data: { practice: { connect: { id: actor.practiceId } }, appointment: { connect: { id: appointment.id } }, provider: { connect: { id: provider.id } }, idempotencyKey: scopedCheckoutKey, amount: total, currency: "usd", status: "completed", providerReference: initiated.providerReference, completedAt: now, data: { source: "controlled_checkout", purpose: "controlled_checkout", settlementMethod: "operator_recorded_cash", checkoutRequestHash, discountReason: args.discountReason?.trim() || null, ...(initiated.data || {}), ...(confirmed.data || {}) } },
+          data: { practice: { connect: { id: actor.practiceId } }, appointment: { connect: { id: appointment.id } }, provider: { connect: { id: provider.id } }, idempotencyKey: scopedCheckoutKey, amount: total, currency: "usd", status: "completed", providerReference: initiated.providerReference, completedAt: now, data: { source: "controlled_checkout", purpose: "controlled_checkout", settlementMethod: "operator_recorded_cash", checkoutRequestHash, discountReason: args.discountReason?.trim() || null, ...giftCardFacts, ...(initiated.data || {}), ...(confirmed.data || {}) } },
           query: "id",
         });
         payment = await sudo.query.Payment.createOne({
-          data: { idempotencyKey: aggregateIdempotencyKey(scopedCheckoutKey, "payment"), practice: { connect: { id: actor.practiceId } }, appointment: { connect: { id: appointment.id } }, session: { connect: { id: session.id } }, subtotal, tax, tip, discount, totalAmount: total, paymentMethod: args.paymentMethod, status: "completed", processedAt: now, processedBy: { connect: { id: actor.actorId } }, receiptEmail: appointment.client?.user?.email || "", notes: "Recorded by controlled appointment checkout" },
+          data: { idempotencyKey: aggregateIdempotencyKey(scopedCheckoutKey, "payment"), practice: { connect: { id: actor.practiceId } }, appointment: { connect: { id: appointment.id } }, session: { connect: { id: session.id } }, subtotal, tax, tip, discount, totalAmount: total, paymentMethod: giftCardApplied > 0 && total === 0 ? "gift_card" : args.paymentMethod, status: "completed", processedAt: now, processedBy: { connect: { id: actor.actorId } }, receiptEmail: appointment.client?.user?.email || "", notes: giftCardApplied > 0 && total === 0 ? "Paid by gift card at checkout" : "Recorded by controlled appointment checkout" },
           query: "id",
         }) as { id: string };
         await sudo.query.PaymentSession.updateOne({ where: { id: session.id }, data: { payment: { connect: { id: payment.id } } }, query: "id" });
+      }
+      if (giftCard && giftCardApplied > 0) {
+        // Same transaction as the payment above: the card balance and the sale commit together or not at all.
+        await redeemGiftCardAtCheckout(sudo, { practiceId: actor.practiceId, giftCardId: giftCard.id, amount: giftCardApplied, appointmentId: appointment.id, idempotencyKey: `${scopedCheckoutKey}:gift-card` });
       }
       for (const deposit of heldDeposits) {
         const depositData = deposit.data && typeof deposit.data === "object" ? deposit.data : {};
@@ -354,7 +379,7 @@ export async function runControlledCheckout(context: Context, actor: CheckoutAct
         await sudo.query.ClientPackageAdjustment.createOne({ data: { practice: { connect: { id: actor.practiceId } }, clientPackage: { connect: { id: clientPackage.id } }, usage: { connect: { id: usage.id } }, actor: { connect: { id: actor.actorId } }, type: "consume", valueDelta: -packageCredit, reason: "Controlled checkout package consumption", evidence: { appointmentId: appointment.id, transactionId: transaction.id }, occurredAt: now, evidenceHash: evidenceHash({ usageId: usage.id, packageCredit, transactionId: transaction.id }), idempotencyKey: `${scopedCheckoutKey}:package-adjustment` }, query: "id" });
       }
       if (appointment.client?.id) {
-        await sudo.query.Client.updateOne({ where: { id: appointment.client.id }, data: { lifetimeValue: (appointment.client.lifetimeValue || 0) + total, totalVisits: (appointment.client.totalVisits || 0) + 1, lastVisit: now }, query: "id" });
+        await sudo.query.Client.updateOne({ where: { id: appointment.client.id }, data: { lifetimeValue: (appointment.client.lifetimeValue || 0) + dueBeforeGiftCard, totalVisits: (appointment.client.totalVisits || 0) + 1, lastVisit: now }, query: "id" });
       }
       await sudo.query.Appointment.updateOne({ where: { id: appointment.id }, data: { status: "completed" }, query: "id" });
       return { success: true, transactionId: transaction.id, paymentId: payment.id, error: null };
@@ -379,13 +404,49 @@ const resultType = graphql.object<CheckoutResult>()({
   },
 });
 
+type TenderQuote = { success: boolean; error: string | null; amountDue: number | null; giftCardLast4: string | null; giftCardApplied: number | null; giftCardBalanceAfter: number | null };
+
+/** What a gift card would pay on this visit and what is left to collect. Reads only; nothing is spent. */
+export const quoteCheckoutTender = graphql.field({
+  type: graphql.nonNull(graphql.object<TenderQuote>()({
+    name: "CheckoutTenderQuote",
+    fields: {
+      success: graphql.field({ type: graphql.nonNull(graphql.Boolean) }), error: graphql.field({ type: graphql.String }),
+      amountDue: graphql.field({ type: graphql.Int }), giftCardLast4: graphql.field({ type: graphql.String }),
+      giftCardApplied: graphql.field({ type: graphql.Int }), giftCardBalanceAfter: graphql.field({ type: graphql.Int }),
+    },
+  })),
+  args: {
+    appointmentId: graphql.arg({ type: graphql.nonNull(graphql.ID) }), tipAmount: graphql.arg({ type: graphql.nonNull(graphql.Int) }),
+    discountAmount: graphql.arg({ type: graphql.nonNull(graphql.Int) }), discountReason: graphql.arg({ type: graphql.String }),
+    retailItems: graphql.arg({ type: graphql.JSON }), clientPackageId: graphql.arg({ type: graphql.ID }), clientMembershipId: graphql.arg({ type: graphql.ID }),
+    giftCardCode: graphql.arg({ type: graphql.String }),
+  },
+  async resolve(_source, args, context: Context): Promise<TenderQuote> {
+    const none = { success: false, error: null, amountDue: null, giftCardLast4: null, giftCardApplied: null, giftCardBalanceAfter: null };
+    let actor: CheckoutActor;
+    try {
+      actor = { ...requireActorPractice(context, permissions.canManageFinance, "Authorized finance access is required"), canManagePractice: permissions.canManagePractice({ session: context.session as any }) };
+      await assertPracticeRecord(context, "Appointment", args.appointmentId);
+    } catch (error) { return { ...none, error: error instanceof Error ? error.message : "Appointment not found" }; }
+    if (args.giftCardCode?.trim() && !normalizeGiftCardCode(args.giftCardCode)) return { ...none, error: GIFT_CARD_REFUSALS.unknown };
+    try {
+      const result = await runControlledCheckout(context, actor, { ...args, paymentMethod: "cash", idempotencyKey: `tender-quote:${randomUUID()}` }, { kind: "quote" });
+      return { ...none, error: result.error || "Checkout is unavailable" };
+    } catch (error) {
+      if (!(error instanceof CheckoutQuote)) return { ...none, error: "Checkout is unavailable" };
+      return { success: true, error: null, amountDue: error.total, giftCardLast4: error.giftCard?.last4 ?? null, giftCardApplied: error.giftCard?.applied ?? null, giftCardBalanceAfter: error.giftCard?.balanceAfter ?? null };
+    }
+  },
+});
+
 export const completeAppointmentCheckout = graphql.field({
   type: resultType,
   args: {
     appointmentId: graphql.arg({ type: graphql.nonNull(graphql.ID) }), paymentMethod: graphql.arg({ type: graphql.nonNull(graphql.String) }),
     tipAmount: graphql.arg({ type: graphql.nonNull(graphql.Int) }), discountAmount: graphql.arg({ type: graphql.nonNull(graphql.Int) }), discountReason: graphql.arg({ type: graphql.String }),
     retailItems: graphql.arg({ type: graphql.JSON }), clientPackageId: graphql.arg({ type: graphql.ID }), clientMembershipId: graphql.arg({ type: graphql.ID }),
-    idempotencyKey: graphql.arg({ type: graphql.nonNull(graphql.String) }),
+    idempotencyKey: graphql.arg({ type: graphql.nonNull(graphql.String) }), giftCardCode: graphql.arg({ type: graphql.String }),
   },
   resolve(_source, args, context: Context) { return completeAppointmentCheckoutTransaction(context, args); },
 });
