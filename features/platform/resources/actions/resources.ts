@@ -22,7 +22,10 @@ const RESOURCE_QUERY = `
   location { id name city timezone }
   services { id name baseDuration }
   appointments(
-    where: { status: { in: [pending, confirmed, in_progress] } }
+    where: { OR: [
+      { status: { in: [pending, confirmed] }, endTime: { gte: $now } }
+      { status: { equals: in_progress } }
+    ] }
     orderBy: { startTime: asc }
     take: 8
   ) {
@@ -57,7 +60,7 @@ export async function getResourceOperations(status?: string | null): Promise<Res
     authenticatedItem: { providerProfile: { id: string } | null } | null;
   }>(
     `
-      query ResourceOperations($where: ResourceWhereInput!) {
+      query ResourceOperations($where: ResourceWhereInput!, $now: DateTime!) {
         resources(where: $where, orderBy: { name: asc }, take: 100) {
           ${RESOURCE_QUERY}
         }
@@ -72,7 +75,8 @@ export async function getResourceOperations(status?: string | null): Promise<Res
         authenticatedItem { ... on User { providerProfile { id } } }
       }
     `,
-    { where: buildResourceWhere(status) },
+    // Upcoming holds are read against the clock: a visit whose time has passed no longer holds the room.
+    { where: buildResourceWhere(status), now: new Date().toISOString() },
     { cache: 'no-store' },
   );
 
