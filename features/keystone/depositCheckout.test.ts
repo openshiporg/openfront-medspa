@@ -143,3 +143,17 @@ test("a paid Checkout's card details land on the payment record, and nothing is 
   assert.deepEqual(cardPaymentFields(null), {});
   assert.deepEqual(cardPaymentFields({ brand: null, last4: null, chargeId: "ch_test_2", email: null }), { stripeChargeId: "ch_test_2" });
 });
+
+test("a paid deposit confirms the visit on every path, so the order of Stripe's notices cannot matter", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const checkout = await readFile(new URL("./depositCheckout.ts", import.meta.url), "utf8");
+  const webhook = await readFile(new URL("./payment-webhook.ts", import.meta.url), "utf8");
+  // One shared rule: requested -> confirmed once; confirmed -> only marked paid; closed -> refund.
+  assert.match(checkout, /export async function applyPaidDepositToAppointment/);
+  assert.match(checkout, /if \(appointment\.status === "pending"\) \{[\s\S]*?status: "confirmed", confirmedAt: now/);
+  assert.match(checkout, /await applyPaidDepositToAppointment\(sudo, appointment\.id, now\)/);
+  assert.match(webhook, /await applyPaidDepositToAppointment\(sudo, session\.appointment\.id, now\)/);
+  // Neither path may write the visit's paid state on its own any more.
+  assert.equal((webhook.match(/depositPaid: true/g) || []).length, 0);
+  assert.equal((checkout.match(/depositPaid: true/g) || []).length, 2);
+});

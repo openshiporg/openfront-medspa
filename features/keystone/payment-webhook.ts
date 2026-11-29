@@ -3,10 +3,9 @@ import type { Context } from ".keystone/types";
 import { canTransitionPayment, paymentRecordStatus, type PaymentLifecycleStatus } from "./payment-lifecycle";
 import { parseProviderWebhook, paymentProviderFromRecord } from "./utils/paymentProviderAdapter";
 import { processRefunds, reconcileRefundFromWebhook, signalRefundRecheck } from "./refunds";
-import { settleDepositCheckout } from "./depositCheckout";
+import { applyPaidDepositToAppointment, settleDepositCheckout } from "./depositCheckout";
 import { settleHostedCheckoutWebhook } from "./hostedCheckouts";
 import { enqueueRefund } from "./refunds";
-import { depositWebhookAppointmentEffect } from "./lotLifecycle";
 
 export type PaymentWebhookOutcome = {
   replayed: boolean;
@@ -187,10 +186,9 @@ export async function reconcilePaymentWebhook(
       if (session.appointment?.id && sessionData.purpose === "appointment_deposit") {
         if (targetStatus === "completed") {
           // A late deposit never revives a cancelled, completed or no-show visit: the money goes back through a refund.
-          const effect = depositWebhookAppointmentEffect(session.appointment.status);
-          if (effect === "confirm") await sudo.query.Appointment.updateOne({ where: { id: session.appointment.id }, data: { depositPaid: true, status: "confirmed", confirmedAt: now }, query: "id" });
-          else if (effect === "mark_paid") await sudo.query.Appointment.updateOne({ where: { id: session.appointment.id }, data: { depositPaid: true }, query: "id" });
-          else if (session.payment?.id) {
+          // Same rule as the Checkout notice: a paid deposit confirms an open visit, whichever notice arrives first.
+          const applied = await applyPaidDepositToAppointment(sudo, session.appointment.id, now);
+          if (!applied && session.payment?.id) {
             const queued = await enqueueRefund(sudo, {
               practiceId: provider.practice.id, paymentId: session.payment.id, sessionId: session.id, amountMinor: session.amount, currencyCode: session.currency || "usd",
               reason: "Deposit paid after the appointment was no longer open", idempotencyKey: `${provider.practice.id}:late-deposit:${session.id}`,

@@ -56,6 +56,32 @@ function sessionData(session: { data?: unknown }): Record<string, any> {
   return session.data && typeof session.data === "object" ? session.data as Record<string, any> : {};
 }
 
+/**
+ * A paid deposit confirms the visit. Every path that learns the deposit is paid (the Checkout notice, the
+ * payment notice, the return page) calls this, so the result is the same whichever arrives first, and a
+ * repeat changes nothing: a requested visit becomes confirmed once, a confirmed one is only marked paid.
+ * Returns false when the visit is no longer open (the caller refunds instead).
+ */
+export async function applyPaidDepositToAppointment(sudo: Sudo, appointmentId: string, now = new Date().toISOString()): Promise<boolean> {
+  const appointment: any = await sudo.query.Appointment.findOne({ where: { id: appointmentId }, query: "id status depositPaid revision metadata" });
+  if (!appointment || !depositAppointmentAcceptsPayment(appointment.status)) return false;
+  if (appointment.status === "pending") {
+    const metadata = appointment.metadata && typeof appointment.metadata === "object" ? appointment.metadata as Record<string, any> : {};
+    const history = Array.isArray(metadata.transitionHistory) ? metadata.transitionHistory.slice(-49) : [];
+    await sudo.query.Appointment.updateOne({
+      where: { id: appointment.id },
+      data: {
+        depositPaid: true, status: "confirmed", confirmedAt: now, revision: Number(appointment.revision || 1) + 1,
+        metadata: { ...metadata, transitionHistory: [...history, { from: "pending", to: "confirmed", reason: "Deposit paid", actorId: null, at: now }] },
+      },
+      query: "id",
+    });
+  } else if (!appointment.depositPaid) {
+    await sudo.query.Appointment.updateOne({ where: { id: appointment.id }, data: { depositPaid: true }, query: "id" });
+  }
+  return true;
+}
+
 export type DepositSettleOutcome = "completed" | "expired" | "review" | "refund_queued" | "none";
 
 /**
@@ -99,8 +125,7 @@ export async function settleDepositCheckout(sudo: Sudo, sessionId: string, facts
 
   const appointment = session.appointment;
   if (appointment?.id && depositAppointmentAcceptsPayment(appointment.status)) {
-    // Paying a deposit does not confirm the visit: confirmation keeps its scheduling-authority checks.
-    await sudo.query.Appointment.updateOne({ where: { id: appointment.id }, data: { depositPaid: true }, query: "id" });
+    await applyPaidDepositToAppointment(sudo, appointment.id, now);
     return { outcome: "completed", refundAttemptId: null };
   }
   // Paid after the visit was cancelled or completed: give the money back through a refund.
@@ -179,7 +204,11 @@ export async function startDepositCheckoutFlow(context: Context, args: { appoint
 /** Reads the Checkout back from Stripe and records a paid deposit (the return page and "Check status" use this). */
 export async function confirmDepositCheckoutFlow(context: Context, args: { appointmentId: string; token?: string | null }) {
   const { sudo, appointment } = await loadAccessibleAppointment(context, args.appointmentId, args.token);
-  if (appointment.depositPaid) return { paid: true };
+  if (appointment.depositPaid) {
+    // Already paid: make sure the visit shows it (a visit paid before deposits confirmed is confirmed here).
+    if (appointment.status === "pending") await paymentLifecycleTransaction(context, `appointment:${appointment.id}`, tx => applyPaidDepositToAppointment(tx, appointment.id));
+    return { paid: true };
+  }
   const session = await openDepositSession(sudo, appointment.id);
   if (!session?.provider) return { paid: false };
   const checkoutId = sessionData(session).checkoutSessionId || session.providerReference;
