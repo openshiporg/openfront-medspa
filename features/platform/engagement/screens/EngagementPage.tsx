@@ -1,5 +1,6 @@
 import { ViewerTime } from '@/features/dashboard/components/ViewerTime';
 import Link from 'next/link';
+import { getAuthenticatedUser } from '@/features/dashboard/actions/auth';
 import { ChevronLeft, ChevronRight, Hourglass, Megaphone, MessageSquareText, Send } from 'lucide-react';
 import {
   Chip, EmptyState, ErrorState, humanize, MetricStrip, PageHeader, PillLink, PlatformPage, SegmentTabs, StatusDot,
@@ -31,9 +32,13 @@ type Params = { tab?: string; status?: string; page?: string };
 
 export async function EngagementPage({ searchParams }: { searchParams?: Promise<Params> }) {
   const params = searchParams ? await searchParams : {};
-  const tab: EngagementTab = ENGAGEMENT_TABS.includes(params.tab as EngagementTab) ? params.tab as EngagementTab : 'waitlist';
+  // The delivery log is communications data; roles without it do not get the tab (the server refuses the read).
+  const viewer = await getAuthenticatedUser();
+  const canSeeLog = viewer.success && viewer.data?.authenticatedItem?.role?.canManageCommunications === true;
+  const visibleTabs = ENGAGEMENT_TABS.filter((value) => value !== 'log' || canSeeLog);
+  const tab: EngagementTab = visibleTabs.includes(params.tab as EngagementTab) ? params.tab as EngagementTab : 'waitlist';
   const breadcrumbs = [{ label: 'Waitlist & messages' }];
-  const tabs = <SegmentTabs label="Sections" active={tab} tabs={ENGAGEMENT_TABS.map((value) => ({ value, label: tabLabels[value], href: value === 'waitlist' ? BASE : `${BASE}?tab=${value}` }))} />;
+  const tabs = <SegmentTabs label="Sections" active={tab} tabs={visibleTabs.map((value) => ({ value, label: tabLabels[value], href: value === 'waitlist' ? BASE : `${BASE}?tab=${value}` }))} />;
 
   if (tab === 'templates') {
     const templates = await getMessageTemplates();

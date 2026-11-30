@@ -8,7 +8,7 @@ type SidebarList = { path: string; isHidden?: boolean | null }
 type SidebarUser = { role?: ({ canAccessDashboard?: boolean | null } & Record<string, boolean | null | undefined>) | null } | null | undefined
 
 /** Platform pages that need a role flag beyond dashboard access. Other pages stay open to every dashboard role. */
-export const platformRouteFlags: Record<string, string> = {
+export const platformRouteFlags: Record<string, string | string[]> = {
   payments: 'canManageFinance',
   checkout: 'canManageFinance',
   'appointments/plans': 'canManageClinical',
@@ -18,13 +18,17 @@ export const platformRouteFlags: Record<string, string> = {
   storefront: 'canManagePractice',
   staff: 'canManagePeople',
   privacy: 'canManageSensitiveRecords',
+  // A list means any one of the flags opens the page (it matches the server rule for that page's data).
+  reviews: ['canManageCommunications', 'canManagePractice'],
+  engagement: 'canSchedule',
+  resources: 'canSchedule',
 }
 
 /** An unknown user is left to the middleware; a known role must hold the page's flag. */
 export function canOpenPlatformRoute(slug: string | undefined, user: SidebarUser) {
   const flag = slug ? platformRouteFlags[slug] : undefined
   if (!flag || !user) return true
-  return user.role?.[flag] === true
+  return (Array.isArray(flag) ? flag : [flag]).some((key) => user.role?.[key] === true)
 }
 
 /** Only an explicit false hides navigation; an unknown user is left to the middleware. */
