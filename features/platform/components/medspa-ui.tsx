@@ -73,8 +73,9 @@ export function PillLink({ href, children, variant = 'raised', size }: { href: s
 /** Filter tabs: underline tabs on one ruled baseline; the current tab is underlined. */
 export function SegmentTabs({ label, tabs, active }: { label: string; active: string; tabs: Array<{ value: string; label: string; href: string; count?: number | null }> }) {
   return (
-    <nav aria-label={label} className="relative min-w-0 overflow-x-auto border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      <div className="flex w-max gap-5">
+    <nav aria-label={label} className="relative min-w-0 overflow-x-auto border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] md:[mask-image:none]">
+      {/* On a phone the row scrolls: the right edge fades so the hidden tabs read as "more". */}
+      <div className="flex w-max gap-5 pr-10 md:pr-0">
         {tabs.map((tab) => {
           const isActive = tab.value === active;
           return (
