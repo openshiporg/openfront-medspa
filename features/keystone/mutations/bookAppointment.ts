@@ -371,7 +371,7 @@ export async function bookAppointmentTransaction(context: Context, args: Booking
         }
         for (const [index, decision] of authorityDecisions.entries()) await recordAuthorityDecision(transactionContext, decision, { clientId: client?.id, appointmentId: appointment.id }, `booking:${appointment.id}:${idempotencyKey}:authority:${index}`);
         for (const service of moving ? [] : services) {
-          const snapshot = binding ? { serviceTitle: binding.accepted.serviceTitle, duration: binding.accepted.duration, price: binding.accepted.price, serviceImagePath: null } : captureServiceSnapshot(service);
+          const snapshot = binding ? { serviceTitle: binding.accepted.serviceTitle, duration: binding.accepted.duration, price: binding.accepted.price, serviceImagePath: captureServiceSnapshot(service).serviceImagePath } : captureServiceSnapshot(service);
           await sudo.query.AppointmentLineItem.createOne({
             data: {
               appointment: { connect: { id: appointment.id } },
