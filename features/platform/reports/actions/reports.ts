@@ -1,6 +1,7 @@
 'use server';
 
 import { keystoneClient } from '@/features/dashboard/lib/keystoneClient';
+import { getAuthenticatedUser } from '@/features/dashboard/actions/auth';
 import type { ReportData, ReportPeriod, ReportRead } from '../types';
 
 function dayKey(value: string | Date, timeZone: string) {
@@ -11,24 +12,31 @@ function dayKey(value: string | Date, timeZone: string) {
 export async function getReport(period: ReportPeriod): Promise<ReportRead> {
   const now = new Date();
   const since = new Date(now.getTime() - period * 86_400_000).toISOString();
+  const viewer = await getAuthenticatedUser().catch(() => null);
+  const finance = viewer?.success === true && viewer.data?.authenticatedItem?.role?.canManageFinance === true;
   const response = await keystoneClient<any>(`
     query PracticeReport($since: DateTime!, $now: DateTime!) {
       locations(where: { isActive: { equals: true } }, take: 1, orderBy: { name: asc }) { timezone }
-      payments(where: { status: { in: ["completed", "partially_refunded", "refunded"] }, processedAt: { gte: $since } }, take: 2000) { totalAmount refundedAmount tip tax processedAt }
+      newClients: clientsCount(where: { createdAt: { gte: $since } })
       completed: appointmentsCount(where: { status: { equals: completed }, startTime: { gte: $since, lte: $now } })
       cancelled: appointmentsCount(where: { status: { equals: cancelled }, startTime: { gte: $since, lte: $now } })
       noShow: appointmentsCount(where: { status: { equals: no_show }, startTime: { gte: $since, lte: $now } })
       upcoming: appointmentsCount(where: { status: { in: [pending, confirmed] }, startTime: { gte: $now } })
-      newClients: clientsCount(where: { createdAt: { gte: $since } })
+    }
+  `, { since, now: now.toISOString() }, { cache: 'no-store' }).catch(() => null);
+  if (!response?.success) return { status: 'unavailable' };
+  const money = finance ? await keystoneClient<any>(`
+    query PracticeReportMoney($since: DateTime!) {
+      payments(where: { status: { in: ["completed", "partially_refunded", "refunded"] }, processedAt: { gte: $since } }, take: 2000) { totalAmount refundedAmount tip tax processedAt }
       medSpaTransactionLineItems(where: { transaction: { status: { equals: completed }, completedAt: { gte: $since } } }, take: 5000) {
         itemType quantity unitPrice discount metadata
         service { name } product { name } staff { id title user { name } }
         transaction { id }
       }
     }
-  `, { since, now: now.toISOString() }, { cache: 'no-store' }).catch(() => null);
-  if (!response?.success) return { status: 'unavailable' };
-  const data = response.data;
+  `, { since }, { cache: 'no-store' }).catch(() => null) : null;
+  if (finance && !money?.success) return { status: 'unavailable' };
+  const data = { ...response.data, ...(money?.success ? money.data : {}) };
   const timezone = data.locations?.[0]?.timezone || 'UTC';
 
   const payments = data.payments || [];
@@ -59,7 +67,7 @@ export async function getReport(period: ReportPeriod): Promise<ReportRead> {
   }
 
   // Liabilities need finance access; a denied read shows as unavailable, not zero.
-  const liabilities = await keystoneClient<any>(`
+  const liabilities = !finance ? null : await keystoneClient<any>(`
     query PracticeLiabilities {
       giftCards(where: { isActive: { equals: true } }, take: 2000) { currentBalance }
       commissions(where: { isPaid: { equals: false } }, take: 2000) { commissionAmount }
@@ -67,7 +75,7 @@ export async function getReport(period: ReportPeriod): Promise<ReportRead> {
   `, {}, { cache: 'no-store' }).catch(() => null);
 
   const report: ReportData = {
-    period, timezone,
+    period, timezone, finance,
     revenue: { gross, refunded, net: gross - refunded, tips: payments.reduce((sum: number, payment: any) => sum + Number(payment.tip || 0), 0), tax: payments.reduce((sum: number, payment: any) => sum + Number(payment.tax || 0), 0), payments: payments.length },
     daily: [...days.entries()].map(([day, net]) => ({ day, net })),
     appointments: { completed: data.completed || 0, cancelled: data.cancelled || 0, noShow: data.noShow || 0, upcoming: data.upcoming || 0 },

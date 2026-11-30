@@ -82,13 +82,18 @@ export async function ReportsPage({ searchParams }: { searchParams?: Promise<{ d
       <SegmentTabs label="Report period" tabs={tabs} active={String(period)} />
 
       <MetricStrip items={[
-        { label: 'Net revenue', value: usd(report.revenue.net, { whole: true }), tone: 'violet', href: '/dashboard/platform/payments' },
-        { label: 'Refunded', value: usd(report.revenue.refunded, { whole: true }), tone: report.revenue.refunded ? 'rose' : 'zinc' },
+        ...(report.finance ? [
+          { label: 'Net revenue', value: usd(report.revenue.net, { whole: true }), tone: 'violet' as const, href: '/dashboard/platform/payments' },
+          { label: 'Refunded', value: usd(report.revenue.refunded, { whole: true }), tone: report.revenue.refunded ? 'rose' as const : 'zinc' as const },
+        ] : []),
+        { label: 'Upcoming visits', value: report.appointments.upcoming, tone: 'violet', href: '/dashboard/platform/appointments' },
         { label: 'Completed visits', value: report.appointments.completed, tone: 'emerald', href: '/dashboard/platform/appointments?status=completed' },
         { label: 'No-show rate', value: `${noShowRate}%`, tone: noShowRate > 10 ? 'orange' : 'zinc' },
         { label: 'New clients', value: report.newClients, tone: 'sky', href: '/dashboard/platform/clients' },
       ]} />
 
+      {report.finance ? (
+        <>
       <Panel title={`Net revenue by day · last ${period} days`}>
         {report.revenue.payments ? <RevenueBars daily={report.daily} /> : <p className="text-sm text-muted-foreground">No settled payments in this period</p>}
       </Panel>
@@ -120,6 +125,18 @@ export async function ReportsPage({ searchParams }: { searchParams?: Promise<{ d
           </dl>
         </Panel>
       </div>
+        </>
+      ) : (
+        <Panel title="Visits">
+          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+            <div><dt className="text-xs text-muted-foreground">Upcoming</dt><dd className="font-semibold tabular-nums">{report.appointments.upcoming}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Completed</dt><dd className="font-semibold tabular-nums">{report.appointments.completed}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">No-shows</dt><dd className="font-semibold tabular-nums">{report.appointments.noShow}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Cancelled</dt><dd className="font-semibold tabular-nums">{report.appointments.cancelled}</dd></div>
+          </dl>
+          <p className="mt-4 text-sm text-muted-foreground">Revenue, payments and liabilities are shown to roles with finance access.</p>
+        </Panel>
+      )}
     </PlatformPage>
   );
 }

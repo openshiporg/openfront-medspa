@@ -3,6 +3,8 @@ export type ReportPeriod = typeof REPORT_PERIODS[number];
 
 export interface ReportData {
   period: ReportPeriod;
+  /** Money sections need finance access; without it they are not read at all (never shown as $0). */
+  finance: boolean;
   timezone: string;
   revenue: { gross: number; refunded: number; net: number; tips: number; tax: number; payments: number };
   daily: Array<{ day: string; net: number }>;
