@@ -33,7 +33,7 @@ function guestPassword() {
   return `guest_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 }
 
-async function resolveAuthorizedClient(
+export async function resolveAuthorizedClient(
   sudo: ReturnType<Context["sudo"]>,
   input: { name: string; email: string; phone?: string | null },
   sessionUserId?: string,

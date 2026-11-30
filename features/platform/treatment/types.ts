@@ -122,4 +122,5 @@ export type TreatmentWorkspace = {
 export type TreatmentWorkspaceRead =
   | { status: 'loaded'; data: TreatmentWorkspace }
   | { status: 'restricted' }
+  | { status: 'guest'; guestName: string | null; canCreateClient: boolean }
   | { status: 'unavailable' };

@@ -5,6 +5,7 @@ import redirectToInit from "./redirectToInit";
 import { paymentMutations } from "./processPayment";
 import { giftCardMutations } from "./purchaseGiftCard";
 import { bookAppointment } from "./bookAppointment";
+import { createClientFromGuestVisit } from "./guestClientWorkflow";
 import { checkAvailability } from "../extendGraphqlSchema/checkAvailability";
 import { calculateCommission } from "../extendGraphqlSchema/calculateCommission";
 import { storefrontProviders, storefrontProvider } from "../extendGraphqlSchema/storefrontProviders";
@@ -80,6 +81,7 @@ export const extendGraphqlSchema = graphql.extend((base) => ({
   mutation: {
     registerCustomer,
     bookAppointment,
+    createClientFromGuestVisit,
     processPayment: paymentMutations.processPayment,
     confirmPayment: paymentMutations.confirmPayment,
     refundPayment: paymentMutations.refundPayment,

@@ -2,11 +2,12 @@
 
 import { revalidatePath } from 'next/cache';
 import { keystoneClient } from '@/features/dashboard/lib/keystoneClient';
+import { getAppointmentSchedule } from '@/features/platform/appointments/actions/appointmentSchedule';
 import type { TreatmentStepName, TreatmentStepResult, TreatmentWorkspace, TreatmentWorkspaceRead } from '../types';
 
 const WORKSPACE_QUERY = `
   query TreatmentWorkspace($id: ID!) {
-    authenticatedItem { ... on User { id role { canManageClinical } providerProfile { id } } }
+    authenticatedItem { ... on User { id role { canManageClinical canSchedule } providerProfile { id } } }
     appointment(where: { id: $id }) {
       id status startTime duration
       location { id name timezone }
@@ -61,6 +62,12 @@ export async function getTreatmentWorkspace(appointmentId: string): Promise<Trea
   const actor = head.data.authenticatedItem;
   if (actor?.role?.canManageClinical !== true) return { status: 'restricted' };
   const appointment = head.data.appointment;
+  if (appointment?.id && appointment.location?.id && !appointment.client?.id) {
+    // A storefront guest request: charting needs a client record first.
+    const canCreateClient = actor?.role?.canSchedule === true;
+    const guest = canCreateClient ? (await getAppointmentSchedule(appointmentId, undefined, 'scheduler').catch(() => null))?.guest : null;
+    return { status: 'guest', guestName: guest?.name || null, canCreateClient: canCreateClient && Boolean(guest?.email) };
+  }
   if (!appointment?.client?.id || !appointment.location?.id) return { status: 'unavailable' };
 
   const servicesById = new Map<string, TreatmentWorkspace['services'][number]>();
@@ -233,4 +240,19 @@ export async function submitTreatmentStep(step: TreatmentStepName, appointmentId
   const result = response.data[entry.field];
   if (result?.success) revalidatePath(`/dashboard/platform/appointments/${appointmentId}/treatment`);
   return result || { success: false, error: 'Not confirmed. Reload before retrying.' };
+}
+
+/** Turns a guest request's own contact into a client record so the visit can be charted. */
+export async function createClientFromGuestVisitAction(appointmentId: string, idempotencyKey: string): Promise<{ success: boolean; error: string | null }> {
+  const response = await keystoneClient<{ createClientFromGuestVisit: { success: boolean; clientId: string | null; error: string | null } }>(
+    `mutation($appointmentId: ID!, $idempotencyKey: String!) { createClientFromGuestVisit(appointmentId: $appointmentId, idempotencyKey: $idempotencyKey) { success clientId error } }`,
+    { appointmentId, idempotencyKey },
+  ).catch(() => null);
+  if (!response?.success) return { success: false, error: 'Not confirmed. Reload the page to see whether the client was created.' };
+  const result = response.data.createClientFromGuestVisit;
+  if (result.success) {
+    revalidatePath(`/dashboard/platform/appointments/${appointmentId}`);
+    revalidatePath(`/dashboard/platform/appointments/${appointmentId}/treatment`);
+  }
+  return { success: result.success, error: result.error };
 }

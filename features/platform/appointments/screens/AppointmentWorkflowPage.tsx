@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { GuestClientButton } from '@/features/platform/treatment/components/GuestClientButton';
 import { CalendarClock, CreditCard, FileCheck2, ShieldAlert, Stethoscope, UserRound } from 'lucide-react';
 import {
   appointmentLabel, appointmentTone, Avatar, Chip, Fact, Notice, PageHeader, Panel, PillLink, PlatformPage,
@@ -166,6 +167,7 @@ export async function AppointmentWorkflowPage({ appointmentId }: { appointmentId
                   {appointment.client?.user?.phone && <Fact label="Phone"><a className="underline-offset-4 hover:underline" href={`tel:${appointment.client.user.phone.replace(/[^\d+]/g, '')}`}>{formatPhone(appointment.client.user.phone)}</a></Fact>}
                   {!appointment.client && guest?.email ? <Fact label="Email" wrap><a className="underline-offset-4 hover:underline" href={`mailto:${guest.email}`}>{guest.email}</a></Fact> : null}
                   {!appointment.client && guest?.phone ? <Fact label="Phone"><a className="underline-offset-4 hover:underline" href={`tel:${guest.phone.replace(/[^\d+]/g, '')}`}>{formatPhone(guest.phone)}</a></Fact> : null}
+                  {!appointment.client && guest?.email && status !== 'cancelled' ? <GuestClientButton appointmentId={appointment.id} label="Make a client record" /> : null}
                   <div className="grid grid-cols-2 gap-3">
                     <Fact label="Visits">{appointment.client?.totalVisits || 0}</Fact>
                     <Fact label="Last visit">{appointment.client?.lastVisit ? new Date(appointment.client.lastVisit).toLocaleDateString('en-US', { timeZone, month: 'short', day: 'numeric', year: 'numeric' }) : 'None'}</Fact>
