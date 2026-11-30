@@ -364,7 +364,11 @@ export async function startTreatmentSessionTransaction(context: Context, args: {
       || session.room?.type !== 'room' || session.room.practice?.id !== actor.practiceId || session.room.location?.id !== header.location.id
       || (session.device && (!['device', 'equipment'].includes(session.device.type) || session.device.practice?.id !== actor.practiceId || session.device.location?.id !== header.location.id))) throw new Error('Prepared treatment scope or assignments changed');
     const startedAt = new Date();
-    const expectedEnd = new Date(startedAt.getTime() + Number(session.durationMinutes) * 60_000);
+    // A session may start at any point inside its visit; the checks run to the visit's reserved end, not past it.
+    const visitStart = Date.parse(session.appointment.startTime), visitEnd = Date.parse(session.appointment.endTime);
+    if (!Number.isFinite(visitStart) || !Number.isFinite(visitEnd) || startedAt.getTime() < visitStart) throw new Error('This visit has not started yet')
+    if (startedAt.getTime() >= visitEnd) throw new Error('This visit has ended. Book a new visit to start treatment')
+    const expectedEnd = new Date(Math.min(startedAt.getTime() + Number(session.durationMinutes) * 60_000, visitEnd));
     await assertCurrentClinicalStartReadiness(sudo, session, session.order, session.consent, startedAt, expectedEnd);
     const reservationScope = { practiceId: session.practice.id, locationId: session.appointment.location.id, appointmentId: session.appointment.id, serviceId: session.service.id, providerId: session.provider.id, supervisorId: session.supervisor?.id || null }
     if (!reservationCovers(session.appointment.resourceReservations || [], { ...reservationScope, resourceId: session.room.id, purpose: 'room' }, startedAt, expectedEnd)
