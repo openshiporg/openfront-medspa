@@ -188,6 +188,15 @@ for (const provider of seed.providers) {
   }
 }
 
+for (const provider of seed.providers) {
+  const license = provider.exampleLicense;
+  if (license && (!license.licenseType || !/^EX-/.test(license.licenseNumber || "") || !license.note)) fail(`provider ${provider.key} example license needs a type, an EX- number and a note`);
+}
+for (const form of seed.consentForms || []) {
+  if (!serviceKeys.has(form.service)) fail(`consent form references unknown service ${form.service}`);
+  if (!form.version || !form.language || !form.jurisdiction || !String(form.title || "").trim() || !String(form.body || "").trim()) fail(`consent form for ${form.service} is incomplete`);
+}
+
 for (const block of seed.scheduleBlocks) {
   if (!block.key) fail("scheduleBlocks item missing key");
   if (!providerKeys.has(block.provider)) fail(`scheduleBlock ${block.key} references unknown provider ${block.provider}`);

@@ -254,7 +254,13 @@
         "injectables-consultation",
         "glow-peel",
         "led-therapy"
-      ]
+      ],
+      "exampleLicense": {
+        "licenseType": "Registered nurse",
+        "licenseNumber": "EX-RN-100162",
+        "jurisdiction": "NY",
+        "note": "Example entry for the demonstration practice (fictional provider)"
+      }
     },
     {
       "key": "lena-park",
@@ -276,7 +282,13 @@
         "glow-peel",
         "dermaplaning",
         "led-therapy"
-      ]
+      ],
+      "exampleLicense": {
+        "licenseType": "Esthetics license",
+        "licenseNumber": "EX-ES-200417",
+        "jurisdiction": "NY",
+        "note": "Example entry for the demonstration practice (fictional provider)"
+      }
     }
   ],
   "scheduleBlocks": [
@@ -462,5 +474,55 @@
     "displayName": "Juniper Vale Med Spa",
     "accentHue": 214,
     "isPublished": true
-  }
+  },
+  "consentForms": [
+    {
+      "service": "new-client-consultation",
+      "version": "2026.1",
+      "language": "en",
+      "jurisdiction": "US-NY",
+      "title": "New client consultation consent",
+      "body": "I agree to new client consultation at Juniper Vale Med Spa. This involves a skin and health review and a discussion of treatment options. No treatment is performed at this visit. My provider has explained what to expect, the alternatives (including no treatment), and the aftercare. I have told my provider about my medications, allergies, pregnancy or breastfeeding, and recent skin treatments. I have had the chance to ask questions, and I may withdraw this consent at any time before treatment."
+    },
+    {
+      "service": "injectables-consultation",
+      "version": "2026.1",
+      "language": "en",
+      "jurisdiction": "US-NY",
+      "title": "Injectables consultation consent",
+      "body": "I agree to injectables consultation at Juniper Vale Med Spa. This involves a review of my health history and goals for injectable treatment. No injection is given at this visit. My provider has explained what to expect, the alternatives (including no treatment), and the aftercare. I have told my provider about my medications, allergies, pregnancy or breastfeeding, and recent skin treatments. I have had the chance to ask questions, and I may withdraw this consent at any time before treatment."
+    },
+    {
+      "service": "signature-facial",
+      "version": "2026.1",
+      "language": "en",
+      "jurisdiction": "US-NY",
+      "title": "Signature hydrating facial consent",
+      "body": "I agree to signature hydrating facial at Juniper Vale Med Spa. This involves cleansing, exfoliation, extractions and a hydrating mask. Possible effects include temporary redness, sensitivity or breakouts. My provider has explained what to expect, the alternatives (including no treatment), and the aftercare. I have told my provider about my medications, allergies, pregnancy or breastfeeding, and recent skin treatments. I have had the chance to ask questions, and I may withdraw this consent at any time before treatment."
+    },
+    {
+      "service": "glow-peel",
+      "version": "2026.1",
+      "language": "en",
+      "jurisdiction": "US-NY",
+      "title": "Glow chemical peel consent",
+      "body": "I agree to glow chemical peel at Juniper Vale Med Spa. This involves applying a chemical exfoliant to the skin. Possible effects include redness, stinging, peeling, dryness, changes in skin colour and, rarely, blistering or scarring. My provider has explained what to expect, the alternatives (including no treatment), and the aftercare. I have told my provider about my medications, allergies, pregnancy or breastfeeding, and recent skin treatments. I have had the chance to ask questions, and I may withdraw this consent at any time before treatment."
+    },
+    {
+      "service": "dermaplaning",
+      "version": "2026.1",
+      "language": "en",
+      "jurisdiction": "US-NY",
+      "title": "Dermaplaning consent",
+      "body": "I agree to dermaplaning at Juniper Vale Med Spa. This involves removing fine hair and dead skin with a sterile blade. Possible effects include redness, small nicks, sensitivity and breakouts. My provider has explained what to expect, the alternatives (including no treatment), and the aftercare. I have told my provider about my medications, allergies, pregnancy or breastfeeding, and recent skin treatments. I have had the chance to ask questions, and I may withdraw this consent at any time before treatment."
+    },
+    {
+      "service": "led-therapy",
+      "version": "2026.1",
+      "language": "en",
+      "jurisdiction": "US-NY",
+      "title": "LED light therapy consent",
+      "body": "I agree to led light therapy at Juniper Vale Med Spa. This involves exposing the skin to low-level LED light with protective eyewear. Possible effects include temporary redness, warmth or dryness; photosensitising medication can increase sensitivity. My provider has explained what to expect, the alternatives (including no treatment), and the aftercare. I have told my provider about my medications, allergies, pregnancy or breastfeeding, and recent skin treatments. I have had the chance to ask questions, and I may withdraw this consent at any time before treatment."
+    }
+  ]
 }

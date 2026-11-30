@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "test": "npm run test:source",
     "test:source": "find features app -type f \\( -name '*.test.ts' -o -name '*.test.mjs' \\) ! -name '*runtime*' -print0 | sort -z | xargs -0 node --import tsx --test",
-    "test:runtime:onboarding": "node --import tsx --test --test-concurrency=1 features/keystone/onboarding-runtime.test.ts",
+    "test:runtime:onboarding": "node --import tsx --test --test-concurrency=1 features/keystone/onboarding-runtime.test.ts features/keystone/onboarding-charting-runtime.test.ts",
     "test:runtime": "npm run test:runtime:onboarding && node --import tsx --test --test-concurrency=1 features/keystone/goal-core-runtime.test.ts features/keystone/tenant-inverse-runtime.test.ts features/keystone/appointment-snapshots-runtime.test.ts features/keystone/booking-concurrency-runtime.test.ts features/keystone/checkout-runtime.test.ts features/keystone/commission-payout-runtime.test.ts features/keystone/domain-workflows-runtime.test.ts features/keystone/membership-retail-checkout-runtime.test.ts features/keystone/payment-concurrency-runtime.test.ts features/keystone/payment-webhook-runtime.test.ts features/keystone/platform-workspace-runtime.test.ts",
     "test:runtime:http": "node --import tsx features/keystone/payment-runtime.test.mjs",
     "test:all": "npm run test:source && npm run test:runtime",

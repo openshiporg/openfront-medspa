@@ -5,6 +5,7 @@ import defaultSeed from "../../platform/onboarding/lib/seed.json";
 import { assertOwnedLocalDatabase } from '../localRuntime';
 import { DEFAULT_LOGO_SVG } from '../../lib/store-logo';
 import { captureServiceSnapshot } from "../serviceSnapshot";
+import { bounded, evidenceHash } from "../workflowAuth";
 import { recordInventoryMovement } from "./inventoryWorkflows";
 import {
   loadScopedOnboardingImageIds,
@@ -470,6 +471,54 @@ export async function runMedSpaOnboardingTransaction(
         ? await updateOne("Provider", existing.id, data)
         : await createOne("Provider", data);
       providerIds[item.key] = record.id;
+    }
+
+    // Example licenses, authorizations and consent forms (owner decision, Board #225): a fresh
+    // install can chart a treatment from day one. Same records and hashes the clinical
+    // setup screens write; the practice replaces them with its own at any time.
+    const setupAt = new Date();
+    const licenseUntil = new Date(setupAt.getTime() + 2 * 365 * 86_400_000);
+    for (const item of seed.providers) {
+      const license = item.exampleLicense;
+      if (!license || item.status !== "active" || item.isActive !== true) continue;
+      const providerId = providerIds[item.key];
+      const credentialKey = `onboarding:example-license:${practice.id}:${item.key}`;
+      const scopeEvidence = { example: true, note: license.note, provider: item.name };
+      const credential = await findOne("ProviderCredential", { idempotencyKey: { equals: credentialKey } })
+        || await createOne("ProviderCredential", {
+          provider: { connect: { id: providerId } }, location: { connect: { id: location.id } },
+          licenseType: license.licenseType, licenseNumber: license.licenseNumber, jurisdiction: license.jurisdiction || medspa.state,
+          status: "verified", effectiveFrom: setupAt.toISOString(), expiresAt: licenseUntil.toISOString(), verifiedAt: setupAt.toISOString(),
+          verificationSource: license.note, primarySourceVerified: true, supervisionRequired: false,
+          scopeEvidenceHash: evidenceHash(scopeEvidence), evidenceReference: `example-license:${license.licenseNumber}`,
+          protocolVersion: "2026.1", idempotencyKey: credentialKey,
+        });
+      for (const serviceKey of item.specializations || []) {
+        const serviceId = serviceIds[serviceKey];
+        if (!serviceId) continue;
+        const authorizationKey = `onboarding:example-authorization:${practice.id}:${item.key}:${serviceKey}`;
+        if (await findOne("ProviderAuthorization", { idempotencyKey: { equals: authorizationKey } })) { reused += 1; continue; }
+        const authorityEvidence = { example: true, service: serviceRecords[serviceKey]?.name || serviceKey };
+        await createOne("ProviderAuthorization", {
+          provider: { connect: { id: providerId } }, credential: { connect: { id: credential.id } },
+          location: { connect: { id: location.id } }, service: { connect: { id: serviceId } },
+          status: "active", effectiveFrom: setupAt.toISOString(), effectiveTo: licenseUntil.toISOString(),
+          supervisionRequired: false, supervisionMode: "", policyVersion: "2026.1",
+          authorityEvidenceHash: evidenceHash(authorityEvidence), idempotencyKey: authorizationKey,
+          evidenceLabel: "Example authorization (demonstration practice)", evidenceReference: `example-authorization:${license.licenseNumber}:${serviceKey}`,
+        });
+      }
+    }
+    for (const form of seed.consentForms || []) {
+      const serviceId = serviceIds[form.service];
+      if (!serviceId) continue;
+      const consentKey = `onboarding:consent:${practice.id}:${form.service}:${form.version}`;
+      if (await findOne("ConsentTemplateVersion", { idempotencyKey: { equals: consentKey } })) { reused += 1; continue; }
+      const content = { title: String(form.title).trim(), body: String(form.body).trim() };
+      await createOne("ConsentTemplateVersion", {
+        service: { connect: { id: serviceId } }, jurisdiction: form.jurisdiction, language: form.language, version: form.version,
+        contentSnapshot: bounded(content), contentHash: evidenceHash(content), effectiveFrom: setupAt.toISOString(), idempotencyKey: consentKey,
+      });
     }
 
     for (const block of seed.scheduleBlocks) {
