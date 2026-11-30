@@ -135,7 +135,7 @@ export async function runControlledCheckout(context: Context, actor: CheckoutAct
       }
 
       const products = retail.length ? await sudo.query.Product.findMany({
-        where: { practice: { id: { equals: actor.practiceId } }, id: { in: retail.map((item) => item.productId) }, isActive: { equals: true } },
+        where: { practice: { id: { equals: actor.practiceId } }, id: { in: retail.map((item) => item.productId) }, isActive: { equals: true }, kind: { in: ["retail", "both"] }, price: { gt: 0 } },
         query: "id name sku price quantity trackLots image { imagePath image { url } }",
       }) : [];
       const retailLines = retail.map((requested) => {

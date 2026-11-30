@@ -291,7 +291,7 @@ async function loadSelectedRetailItems(productIds: string[], quantities: number[
   const response = await keystoneClient<{ products: CheckoutRetailProduct[] }>(
     `
       query SelectedRetailProducts($ids: [ID!]!) {
-        products(where: { id: { in: $ids }, isActive: { equals: true } }) {
+        products(where: { id: { in: $ids }, isActive: { equals: true }, kind: { in: [retail, both] }, price: { gt: 0 } }) {
           id
           name
           price
@@ -393,7 +393,7 @@ export async function getCheckoutQueue(): Promise<CheckoutQueueData> {
       inProgress: appointmentsCount(where: { status: { equals: in_progress }, startTime: { gte: $start, lte: $end } })
       completedToday: appointmentsCount(where: { status: { equals: completed }, startTime: { gte: $start, lte: $end } })
       openTransactions: medSpaTransactionsCount(where: { status: { equals: open } })
-      products(where: { isActive: { equals: true }, quantity: { gt: 0 } }, orderBy: { name: asc }, take: 30) {
+      products(where: { isActive: { equals: true }, quantity: { gt: 0 }, kind: { in: [retail, both] }, price: { gt: 0 } }, orderBy: { name: asc }, take: 30) {
         id
         name
         sku
@@ -427,7 +427,7 @@ export async function getCheckoutAppointment(appointmentId: string): Promise<Che
       appointments(where: { id: { equals: $appointmentId } }, take: 1) {
         ${CHECKOUT_APPOINTMENT_QUERY}
       }
-      products(where: { isActive: { equals: true }, quantity: { gt: 0 } }, orderBy: { name: asc }, take: 30) {
+      products(where: { isActive: { equals: true }, quantity: { gt: 0 }, kind: { in: [retail, both] }, price: { gt: 0 } }, orderBy: { name: asc }, take: 30) {
         id name sku price quantity category
       }
     }

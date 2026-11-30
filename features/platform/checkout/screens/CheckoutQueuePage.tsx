@@ -158,7 +158,7 @@ export function CheckoutCard({ appointment, products }: { appointment: CheckoutA
                     <span className="block truncate font-medium">{product.name}</span>
                     <span className="block text-xs text-muted-foreground">{formatCurrency(product.price || 0)} · {product.quantity || 0} in stock</span>
                   </div>
-                  <input aria-label={`${product.name || 'Product'} quantity`} name="retailQuantity" type="number" min="0" max={product.quantity || 0} defaultValue="0" className="h-9 w-full min-w-0 rounded-[5px] border bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+                  <input aria-label={`${product.name || 'Product'} quantity`} name="retailQuantity" type="number" min="0" max={product.quantity || 0} defaultValue="0" className="h-9 w-full min-w-0 rounded-[5px] border bg-background px-2 text-base outline-none md:text-sm focus-visible:ring-2 focus-visible:ring-ring" />
                 </div>
               ))}
             </fieldset>
