@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { getAuthenticatedUser } from '@/features/dashboard/actions/auth';
+import { canOpenPlatformRoute } from '@/features/dashboard/lib/sidebarAccess';
 import { CalendarClock, UsersRound } from 'lucide-react';
 import {
   Avatar, Chip, EmptyState, ErrorState, MetricStrip, Notice, PageHeader, PillLink, PlatformPage, StatusDot, TitleStatus, Track, humanize, pillClass, trackClass,
@@ -32,7 +34,8 @@ function formatAppointmentTime(value?: string | null, timeZone = 'UTC') {
 export async function StaffSchedulePage({ searchParams }: { searchParams?: Promise<{ provider?: string }> }) {
   const params = searchParams ? await searchParams : {};
   const providerFilter = typeof params.provider === 'string' && params.provider ? params.provider : null;
-  const data = await getScheduleOperations(providerFilter);
+  const [data, viewer] = await Promise.all([getScheduleOperations(providerFilter), getAuthenticatedUser()]);
+  const canOpenStaff = canOpenPlatformRoute('staff', viewer.success ? viewer.data?.authenticatedItem : null);
   const breadcrumbs = [{ label: 'Staff schedules' }];
 
   if (data.availability === 'unavailable') {
@@ -77,10 +80,10 @@ export async function StaffSchedulePage({ searchParams }: { searchParams?: Promi
       {withoutHours > 0 && <Notice title={`${withoutHours} active provider${withoutHours === 1 ? '' : 's'} without weekly hours`}>No bookable times.</Notice>}
 
       {providers.length === 0 ? (
-        <EmptyState icon={UsersRound} title={providerFilter ? 'Provider not active' : 'No active providers'} action={<Track><PillLink href="/dashboard/platform/staff">Staff</PillLink></Track>} />
+        <EmptyState icon={UsersRound} title={providerFilter ? 'Provider not active' : 'No active providers'} action={canOpenStaff ? <Track><PillLink href="/dashboard/platform/staff">Staff</PillLink></Track> : undefined} />
       ) : (
         <section aria-label="Weekly roster" className="grid gap-4">
-          {providers.map((provider) => <ProviderRoster key={provider.id} provider={provider} options={options} locations={locations} />)}
+          {providers.map((provider) => <ProviderRoster key={provider.id} provider={provider} options={options} locations={locations} canOpenStaff={canOpenStaff} />)}
         </section>
       )}
 
@@ -107,7 +110,7 @@ export async function StaffSchedulePage({ searchParams }: { searchParams?: Promi
   );
 }
 
-function ProviderRoster({ provider, options, locations }: { provider: PlatformProviderSchedule; options: ProviderOption[]; locations: ScheduleLocation[] }) {
+function ProviderRoster({ provider, options, locations, canOpenStaff }: { provider: PlatformProviderSchedule; options: ProviderOption[]; locations: ScheduleLocation[]; canOpenStaff: boolean }) {
   const name = provider.user?.name || 'Unnamed provider';
   const weekly = provider.schedules.filter((schedule) => schedule.type === 'recurring');
   const byDay = new Map<number, PlatformSchedule[]>();
@@ -133,7 +136,7 @@ function ProviderRoster({ provider, options, locations }: { provider: PlatformPr
         </div>
         <Track>
           <ScheduleSheet providers={options} locations={locations} providerId={provider.id} size="sm" />
-          <PillLink href={`/dashboard/platform/staff/${provider.id}`} size="sm">Profile</PillLink>
+          {canOpenStaff ? <PillLink href={`/dashboard/platform/staff/${provider.id}`} size="sm">Profile</PillLink> : null}
         </Track>
       </div>
       {!provider.isPublic ? <div className="px-4 pb-3 md:px-5"><Chip tone="zinc">Not bookable online</Chip></div> : null}

@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { BadgeCheck, Building2, CalendarClock, ChevronRight, DoorOpen, MapPin, UsersRound } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { keystoneClient } from '@/features/dashboard/lib/keystoneClient';
+import { getAuthenticatedUser } from '@/features/dashboard/actions/auth';
+import { canOpenPlatformRoute } from '@/features/dashboard/lib/sidebarAccess';
 import { ErrorState, PageHeader, Panel, PillLink, PlatformPage, StatusDot, Track, type Tone } from '@/features/platform/components/medspa-ui';
 import { PracticeSetupState } from '@/features/platform/components/PracticeSetupState';
 import { hasPracticeSetup } from '@/features/platform/lib/practiceSetup';
@@ -31,7 +33,8 @@ function attentionTone(status?: string | null, occurredAt?: string | null): Tone
 }
 
 export async function AdministrationHubPage() {
-  const [counts, workspace] = await Promise.all([getCounts(), getMedSpaWorkspace('administration')]);
+  const [counts, workspace, viewer] = await Promise.all([getCounts(), getMedSpaWorkspace('administration'), getAuthenticatedUser()]);
+  const canOpenStaff = canOpenPlatformRoute('staff', viewer.success ? viewer.data?.authenticatedItem : null);
   const breadcrumbs = [{ label: 'Practice' }];
 
   if (!counts) {
@@ -50,12 +53,13 @@ export async function AdministrationHubPage() {
     .filter((record) => record.tone !== 'emerald')
     .sort((a, b) => (a.tone === 'rose' ? -1 : 0) - (b.tone === 'rose' ? -1 : 0) || (a.occurredAt || '').localeCompare(b.occurredAt || ''));
 
-  const tiles: Array<{ href: string; title: string; value: string; icon: ComponentType<{ className?: string }>; tone?: Tone }> = [
+  const allTiles: Array<{ href: string; title: string; value: string; icon: ComponentType<{ className?: string }>; tone?: Tone }> = [
     { href: '/dashboard/platform/staff', title: 'Staff', value: `${counts.providers} active of ${counts.providersTotal}`, icon: UsersRound, tone: counts.providers ? 'emerald' : 'amber' },
     { href: '/dashboard/platform/locations', title: 'Locations', value: `${counts.locations} active`, icon: MapPin, tone: counts.locations ? 'emerald' : 'amber' },
     { href: '/dashboard/platform/resources', title: 'Rooms & devices', value: `${counts.resources} active`, icon: DoorOpen, tone: counts.resources ? 'emerald' : 'amber' },
     { href: '/dashboard/platform/schedules', title: 'Hours', value: `${counts.schedules} weekly blocks`, icon: CalendarClock, tone: counts.schedules ? 'emerald' : 'amber' },
   ];
+  const tiles = allTiles.filter((tile) => canOpenStaff || tile.href !== '/dashboard/platform/staff');
 
   return (
     <PlatformPage breadcrumbs={breadcrumbs}>
@@ -88,7 +92,7 @@ export async function AdministrationHubPage() {
                   </div>
                   <p className="mt-0.5 truncate text-xs text-muted-foreground">{[record.id.startsWith('credential:') ? 'Credential' : 'Room or device', record.subtitle, record.detail].filter(Boolean).join(' · ')}</p>
                 </div>
-                <Track><PillLink size="sm" href={record.id.startsWith('credential:') ? '/dashboard/platform/staff' : '/dashboard/platform/resources'}>Open</PillLink></Track>
+                {record.id.startsWith('credential:') && !canOpenStaff ? null : <Track><PillLink size="sm" href={record.id.startsWith('credential:') ? '/dashboard/platform/staff' : '/dashboard/platform/resources'}>Open</PillLink></Track>}
               </li>
             ))}
           </ul>
