@@ -6,4 +6,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return storefrontMetadata('Sign in')
 }
 
-export default function Page() { return <CustomerAuthForm mode="sign-in" /> }
+export default async function Page({ searchParams }: { searchParams?: Promise<{ next?: string }> }) {
+  const next = (searchParams ? await searchParams : {}).next
+  return <CustomerAuthForm mode="sign-in" next={typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') ? next : undefined} />
+}

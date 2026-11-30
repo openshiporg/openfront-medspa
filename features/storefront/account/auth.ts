@@ -6,7 +6,13 @@ import { revalidatePath } from 'next/cache'
 import { keystoneClient } from '@/features/dashboard/lib/keystoneClient'
 import { passwordResetEmailAvailable } from '@/features/dashboard/lib/authFlow'
 
-export type CustomerAuthState = { message: string | null }
+export type CustomerAuthState = { message: string | null; email?: string; name?: string }
+
+/** Only a same-site path is followed after sign-in; anything else goes to the account page. */
+function safeNext(value: FormDataEntryValue | null) {
+  const next = typeof value === 'string' ? value : ''
+  return /^\/(?!\/)[\w\-/?=&.%]*$/.test(next) && !next.startsWith('/dashboard') ? next : '/account'
+}
 
 export async function signInCustomer(_state: CustomerAuthState, form: FormData): Promise<CustomerAuthState> {
   const email = String(form.get('email') || '').trim().toLowerCase(), password = String(form.get('password') || '')
@@ -15,18 +21,18 @@ export async function signInCustomer(_state: CustomerAuthState, form: FormData):
       ... on UserAuthenticationWithPasswordSuccess { sessionToken item { status } }
     }
   }`, { email, password })
-  if (!response.success || !response.data.authenticateUserWithPassword?.sessionToken || response.data.authenticateUserWithPassword.item?.status !== 'active') return { message: 'Email or password is incorrect.' }
+  if (!response.success || !response.data.authenticateUserWithPassword?.sessionToken || response.data.authenticateUserWithPassword.item?.status !== 'active') return { message: 'Email or password is incorrect.', email: String(form.get('email') || '').trim() }
   const store = await cookies()
   store.set('keystonejs-session', response.data.authenticateUserWithPassword.sessionToken, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 60 * 60 * 24 * 7 })
   revalidatePath('/account')
-  redirect('/account')
+  redirect(safeNext(form.get('next')))
 }
 
 export async function signUpCustomer(_state: CustomerAuthState, form: FormData): Promise<CustomerAuthState> {
   const response = await keystoneClient<{ registerCustomer: { success: boolean; error: string | null } }>(`mutation CustomerSignUp($name: String!, $email: String!, $password: String!) {
     registerCustomer(name: $name, email: $email, password: $password) { success error }
   }`, { name: String(form.get('name') || ''), email: String(form.get('email') || ''), password: String(form.get('password') || '') })
-  if (!response.success || !response.data.registerCustomer.success) return { message: response.success ? response.data.registerCustomer.error : 'Account could not be created.' }
+  if (!response.success || !response.data.registerCustomer.success) return { message: response.success ? response.data.registerCustomer.error : 'Account could not be created.', email: String(form.get('email') || '').trim(), name: String(form.get('name') || '') }
   return signInCustomer({ message: null }, form)
 }
 

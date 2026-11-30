@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
+import { cookies } from "next/headers"
 import { confirmVisitDeposit, getStorefrontVisit } from "../lib/data/visit"
 import { getStorefrontBrand, storefrontMetadata } from "../lib/data/brand"
 import { PillLink, Status, Track } from "../components/ui/primitives"
@@ -20,7 +21,21 @@ export async function BookingConfirmationPage({ params, searchParams }: Props) {
   // Back from Stripe: read the Checkout back so the deposit shows as paid even before the webhook arrives.
   const reconcile = query.deposit === "return" ? await confirmVisitDeposit(id, token) : null
   const [visit, brand] = await Promise.all([getStorefrontVisit(id, token), getStorefrontBrand()])
-  if (!visit) notFound()
+  if (!visit) {
+    // A signed-out customer opening their own link on another device: ask them to sign in, not a dead end.
+    const signedIn = Boolean((await cookies()).get("keystonejs-session")?.value)
+    if (token || signedIn) notFound()
+    const back = `/booking/${encodeURIComponent(id)}`
+    return (
+      <div className="sf-container-narrow sf-page-pad">
+        <header className="mb-[var(--sf-space-lg)] grid gap-4">
+          <h1 className="sf-display text-[length:var(--sf-text-display-s)]">Sign in to see this appointment</h1>
+          <p className="max-w-[46ch] text-[length:var(--sf-text-sm)] text-[var(--sf-ink-2)]">Appointment details are private. Sign in with the email you booked with. If you booked as a guest, open the link on the device you booked from, or contact the practice.</p>
+        </header>
+        <Track><PillLink href={`/account/sign-in?next=${encodeURIComponent(back)}`} variant="primary">Sign in</PillLink><PillLink href="/contact">Contact the practice</PillLink></Track>
+      </div>
+    )
+  }
   const depositLabel = visit.depositAmount ? formatPrice(visit.depositAmount / 100) : ""
   const status = appointmentStatus[visit.status] || { label: visit.status, tone: "off" as const }
   const when = new Date(visit.startTime)
