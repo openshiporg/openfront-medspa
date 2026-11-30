@@ -18,4 +18,6 @@ export type AppointmentScheduleReadback = {
   receipt: AppointmentTransitionReceipt | null;
   /** Storefront guest contact, for staff only. */
   guest?: { name: string; email: string; phone: string } | null;
+  /** Who and what the visit is, for the front desk (scheduler purpose only). */
+  visit?: { clientName: string | null; clientEmail: string | null; clientPhone: string | null; services: string[]; providerName: string | null; locationName: string | null; durationMinutes: number | null } | null;
 };

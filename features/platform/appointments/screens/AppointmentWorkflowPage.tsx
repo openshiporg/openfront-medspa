@@ -29,13 +29,32 @@ function formatPhone(value: string) {
 }
 
 export async function AppointmentWorkflowPage({ appointmentId }: { appointmentId: string }) {
-  const { appointment, capabilities, clinical, guest } = await getAppointmentWorkflowDetail(appointmentId);
+  const { appointment, capabilities, clinical, guest, visit } = await getAppointmentWorkflowDetail(appointmentId);
   if (!appointment) notFound();
 
   if (capabilities.canSchedule && !capabilities.canManageClinical) {
     return (
-      <PlatformPage width="narrow" breadcrumbs={[{ label: 'Appointments', href: '/dashboard/platform/appointments' }, { label: 'Scheduling' }]}>
-        <PageHeader title="Scheduling" icon={CalendarClock} actions={capabilities.canManageFinance ? <Track><PillLink href={`/dashboard/platform/checkout/${appointment.id}`}>Checkout</PillLink></Track> : null} />
+      <PlatformPage width="narrow" breadcrumbs={[{ label: 'Appointments', href: '/dashboard/platform/appointments' }, { label: visit?.clientName || 'Appointment' }]}>
+        <PageHeader
+          title={visit?.clientName ? `${visit.clientName}${!guest ? '' : ' (guest)'}` : 'Appointment'}
+          icon={CalendarClock}
+          status={<TitleStatus tone={appointmentTone[appointment.status || ''] || 'zinc'}>{appointmentLabel[appointment.status || ''] || appointment.status}</TitleStatus>}
+          meta={<><span>{formatDateTime(appointment.startTime, appointment.location?.timezone || 'UTC')}</span>{visit?.durationMinutes ? <span>{visit.durationMinutes} min</span> : null}</>}
+          actions={capabilities.canManageFinance ? <Track><PillLink href={`/dashboard/platform/checkout/${appointment.id}`}>Checkout</PillLink></Track> : null}
+        />
+        {visit ? (
+          <Panel title="Visit" icon={UserRound}>
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <Fact label="Treatment" wrap>{visit.services.join(', ') || '—'}</Fact>
+              <Fact label="Provider">{visit.providerName || '—'}</Fact>
+              <Fact label="Client">{visit.clientName || '—'}{guest ? ' · booked as a guest' : ''}</Fact>
+              {visit.clientPhone ? <Fact label="Phone"><a className="underline-offset-4 hover:underline" href={`tel:${visit.clientPhone.replace(/[^\d+]/g, '')}`}>{formatPhone(visit.clientPhone)}</a></Fact> : null}
+              {visit.clientEmail ? <Fact label="Email" wrap><a className="underline-offset-4 hover:underline" href={`mailto:${visit.clientEmail}`}>{visit.clientEmail}</a></Fact> : null}
+              {visit.locationName ? <Fact label="Location">{visit.locationName}</Fact> : null}
+            </dl>
+            {guest?.email && appointment.status !== 'cancelled' ? <div className="mt-3"><GuestClientButton appointmentId={appointment.id} label="Make a client record" /></div> : null}
+          </Panel>
+        ) : null}
         <AppointmentSchedulingPanel appointmentId={appointment.id} />
       </PlatformPage>
     );

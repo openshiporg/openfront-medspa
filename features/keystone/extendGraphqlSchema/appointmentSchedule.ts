@@ -27,6 +27,18 @@ export async function loadAppointmentSchedule(context: Context, appointmentId: s
   const guest = authority.scope.purpose === 'scheduler' && !row.client?.id && guestMeta && typeof guestMeta === 'object'
     ? { name: String(guestMeta.name || '').slice(0, 120), email: String(guestMeta.email || '').slice(0, 254), phone: String(guestMeta.phone || '').slice(0, 40) }
     : null;
-  return { guest, scope: authority.scope, timezone: row.location?.timezone || 'UTC', revision: row.revision, status: row.status!, startTime: new Date(row.startTime!).toISOString(), endTime: row.endTime ? new Date(row.endTime).toISOString() : null, simpleCorrectionAllowed, allowedTransitions, receipt };
+  const visitRow = authority.scope.purpose === 'scheduler'
+    ? await context.sudo().query.Appointment.findOne({ where: { id: appointmentId }, query: 'duration client { user { name email phone } } provider { user { name } } location { name } lineItems { serviceTitle } services { name }' })
+    : null;
+  const visit = visitRow ? {
+    clientName: visitRow.client?.user?.name || guest?.name || null,
+    clientEmail: visitRow.client?.user?.email || guest?.email || null,
+    clientPhone: visitRow.client?.user?.phone || guest?.phone || null,
+    services: ((visitRow.lineItems || []).map((line: any) => line.serviceTitle).filter(Boolean).length ? visitRow.lineItems.map((line: any) => line.serviceTitle) : (visitRow.services || []).map((service: any) => service.name)).filter(Boolean).slice(0, 10),
+    providerName: visitRow.provider?.user?.name || null,
+    locationName: visitRow.location?.name || null,
+    durationMinutes: typeof visitRow.duration === 'number' ? visitRow.duration : null,
+  } : null;
+  return { visit, guest, scope: authority.scope, timezone: row.location?.timezone || 'UTC', revision: row.revision, status: row.status!, startTime: new Date(row.startTime!).toISOString(), endTime: row.endTime ? new Date(row.endTime).toISOString() : null, simpleCorrectionAllowed, allowedTransitions, receipt };
 }
 export const medspaAppointmentSchedule = graphql.field({ type: graphql.JSON, args: { appointmentId: graphql.arg({ type: graphql.nonNull(graphql.ID) }), original: graphql.arg({ type: graphql.JSON }), purpose: graphql.arg({ type: graphql.String }) }, resolve(_source, args, context: Context) { return loadAppointmentSchedule(context, args.appointmentId, args.original as AppointmentTransitionInput | null, args.purpose as AppointmentScheduleScope['purpose'] | null); } });
