@@ -44,7 +44,7 @@ export async function TreatmentDetailPage({ id }: { id: string }) {
         { label: 'Upcoming bookings', value: result.upcoming, tone: result.upcoming ? 'blue' : undefined, href: '/dashboard/platform/appointments' },
         { label: 'Completed', value: result.completed },
         { label: 'Providers', value: treatment.specialists.length, tone: treatment.specialists.length ? undefined : 'amber' },
-        { label: 'Rooms & devices', value: treatment.requiredResources.length, tone: treatment.requiredResources.length ? undefined : 'amber' },
+        ...(canOpenResources ? [{ label: 'Rooms & devices', value: treatment.requiredResources.length, tone: treatment.requiredResources.length ? undefined : ('amber' as const) }] : []),
       ]} />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
@@ -67,13 +67,13 @@ export async function TreatmentDetailPage({ id }: { id: string }) {
           <Panel title="Clinical requirements">
             {flags.length ? <div className="flex flex-wrap gap-1.5">{flags.map((flag) => <Chip key={flag.key} tone="amber">{flag.label}</Chip>)}</div> : <p className="text-sm text-muted-foreground">None</p>}
           </Panel>
-          <Panel title="Rooms & devices" actions={canOpenResources ? <Track><PillLink href="/dashboard/platform/resources" size="sm">Manage</PillLink></Track> : undefined}>
+          {canOpenResources ? <Panel title="Rooms & devices" actions={<Track><PillLink href="/dashboard/platform/resources" size="sm">Manage</PillLink></Track>}>
             {treatment.requiredResources.length ? (
               <ul className="grid gap-2">
                 {treatment.requiredResources.map((resource) => <li key={resource.id} className="flex items-center gap-2 text-sm"><StatusDot tone="emerald" />{resource.name}<span className="text-xs text-muted-foreground">{resource.type}</span></li>)}
               </ul>
             ) : <p className="flex items-center gap-2 text-sm text-muted-foreground"><StatusDot tone="amber" />No room assigned</p>}
-          </Panel>
+          </Panel> : null}
           <Panel title="Providers">
             {treatment.specialists.length ? (
               <ul className="grid gap-2">
