@@ -348,12 +348,12 @@ export async function computeProviderAvailability({
       const reservationConflict = hasReservationConflict(supervisorReservations, supervisorId, slotStartAt, slotReservedEndAt, "supervisor");
       return !hasCoverage || blockedByTimeOff || conflict || reservationConflict;
     });
-    const blockedReason = blockedSchedule
+    const blockedReason = (slotStartAt.getTime() < Date.now() ? "That time has already passed" : null) || (blockedSchedule
       ? (publicOnly ? "Provider unavailable" : blockedSchedule.reason?.trim() || "Provider unavailable")
       : (duringBreak ? "Break time" : null)
       || (appointmentConflict ? "Selected provider already has an appointment at that time" : null)
       || (supervisorBlocked ? "Required clinical supervisor is unavailable at that time" : null)
-      || (resourceBlocked ? "A required room, device, or equipment resource is unavailable at that time" : null);
+      || (resourceBlocked ? "A required room, device, or equipment resource is unavailable at that time" : null));
     const primary = selectedResources[0] || null;
     slots.push({
       time: timeLabel(slotStart), startTime: zonedDateTimeToUtc(dateKey, slotStart, timezone).toISOString(), available: !blockedReason,
