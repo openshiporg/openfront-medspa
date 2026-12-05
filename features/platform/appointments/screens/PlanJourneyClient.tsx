@@ -29,12 +29,11 @@ function AttemptForm({ children, makeInput, send, label, onAttemptChange }: { ch
       const response = await send(original.current);
       setResult(response);
       if (response.success) router.refresh();
-    } catch { setResult({ success: false, error: 'No acknowledgement. Retry the same request or reload history first.' }); }
+    } catch { setResult({ success: false, error: 'Not confirmed. Retry sends the same request, or reload to check.' }); }
     finally { setBusy(false); }
   }
   return <form onSubmit={submit} className="grid min-w-0 gap-4 rounded-[6px] border bg-muted/30 p-4">
     <fieldset disabled={busy || Boolean(original.current)} className="grid min-w-0 gap-3 disabled:opacity-70">{children}</fieldset>
-    {original.current && <p className="break-all text-xs text-muted-foreground">Request key {String(original.current.idempotencyKey)} · retries resend the original values</p>}
     {result && <p role={result.success ? 'status' : 'alert'} className="text-sm">{result.success ? `Recorded ${result.recordId || result.appointmentId}.` : result.error || 'Request not acknowledged.'}</p>}
     <div className={`${trackClass} w-fit flex-wrap`}>
       <button disabled={busy} className={pillClass('primary')}>{busy ? 'Sending…' : original.current ? 'Retry original request' : label}</button>
@@ -42,6 +41,13 @@ function AttemptForm({ children, makeInput, send, label, onAttemptChange }: { ch
     </div>
   </form>;
 }
+
+const EVENT_LABELS: Record<string, string> = {
+  'treatment_plan.approved': 'Plan approved', 'treatment_plan.booked': 'Session booked from the plan', 'treatment_plan.transitioned': 'Plan status changed',
+  'appointment.transitioned': 'Visit status changed', 'appointment.guest_client_attached': 'Guest linked to client', 'appointment.guest_cancelled': 'Guest visit cancelled',
+  'treatment_session.started': 'Session started', 'treatment_session.cancelled': 'Session cancelled',
+};
+const eventLabel = (action: string) => { const key = action.replace(/\.v\d+$/, ''); return EVENT_LABELS[key] || humanize(key.split('.').pop()); };
 
 export function PlanJourneyClient({ data }: { data: PlanJourney }) {
   const consultation = data.consultation;
@@ -53,7 +59,6 @@ export function PlanJourneyClient({ data }: { data: PlanJourney }) {
       status={<TitleStatus tone={statusTone(consultation.status)}>{humanize(consultation.status)}</TitleStatus>}
       meta={<>
         <span className="inline-flex items-center gap-1.5"><StatusDot tone={statusTone(consultation.candidacyDecision)} />{humanize(consultation.candidacyDecision)}</span>
-        <span>Revision {consultation.revision}</span>
         {consultation.superseded ? <Chip tone="zinc">Superseded</Chip> : null}
       </>}
     />
@@ -76,10 +81,9 @@ export function PlanJourneyClient({ data }: { data: PlanJourney }) {
       <h2 className="px-1 text-sm font-semibold">Approved plans</h2>
       {!data.plans.length && <EmptyState icon={ClipboardList} title="No approved plans" />}
       {data.plans.map(plan => (
-        <Panel key={plan.id} title={<span className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><span className="truncate">{plan.title}</span><TitleStatus tone={statusTone(plan.status)}>{humanize(plan.status)}</TitleStatus></span>} actions={<span className="text-xs text-muted-foreground">Revision {plan.revision}</span>}>
+        <Panel key={plan.id} title={<span className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><span className="truncate">{plan.title}</span><TitleStatus tone={statusTone(plan.status)}>{humanize(plan.status)}</TitleStatus></span>}>
           <div className="grid min-w-0 gap-4">
-            <p className="break-all text-xs text-muted-foreground">Approval hash {plan.evidenceHash || 'not recorded'}</p>
-            {!plan.receiptAvailable && <Notice title="Legacy approval without receipt">Approve a superseding plan to book from it.</Notice>}
+            {!plan.receiptAvailable && <Notice title="This plan was approved before booking from plans">Approve a new plan to book sessions from it.</Notice>}
             {plan.items.map(item => (
               <div key={item.id} className="grid min-w-0 gap-3 rounded-[6px] border p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -111,10 +115,8 @@ export function PlanJourneyClient({ data }: { data: PlanJourney }) {
                 <TitleStatus tone={statusTone(appointment.status)}>{humanize(appointment.status)}</TitleStatus>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                <Chip>Revision {appointment.revision}</Chip>
                 <Chip>{money(appointment.price)}</Chip>
-                <Chip>{appointment.resourceIds.length} resources</Chip>
-                <Chip>{appointment.supervisorIds.length} supervisors</Chip>
+                {appointment.supervisorIds.length ? <Chip>Supervised</Chip> : null}
               </div>
               {data.canSchedule && appointment.correctable && plan && item && <>
                 <AppointmentSchedulingPanel appointmentId={appointment.id} />
@@ -135,9 +137,7 @@ export function PlanJourneyClient({ data }: { data: PlanJourney }) {
         <ol className="divide-y overflow-hidden rounded-[6px] border bg-background">
           {data.history.map(event => (
             <li key={event.id} className="grid gap-1 break-all p-3 text-xs md:px-5">
-              <p className="flex flex-wrap items-center gap-2 text-sm font-medium"><StatusDot tone="violet" />{humanize(event.action)}<span className="text-xs font-normal text-muted-foreground"><ViewerTime value={event.occurredAt} style="datetime" /></span></p>
-              <p className="text-muted-foreground">Record {event.resourceId} · request {event.correlationId}</p>
-              <p className="text-muted-foreground">Evidence {event.evidenceHash}</p>
+              <p className="flex flex-wrap items-center gap-2 text-sm font-medium"><StatusDot tone="violet" />{eventLabel(event.action)}<span className="text-xs font-normal text-muted-foreground"><ViewerTime value={event.occurredAt} style="datetime" /></span></p>
             </li>
           ))}
         </ol>
@@ -186,7 +186,7 @@ function BookingForm({ data, plan, item, moving }: { data: PlanJourney; plan: Pl
       const slot = slots.find(value => value.startTime === form.get('startTime'))!;
       return { planId: plan.id, planItemId: item.id, planClientId: data.consultation.clientId, expectedPlanHash: plan.evidenceHash, serviceIds: [item.serviceId], providerId: data.consultation.providerId, locationId: data.consultation.locationId, clientName: data.consultation.clientName, clientEmail: data.consultation.clientEmail, clientPhone: data.consultation.clientPhone, startTime: slot.startTime, expectedResourceIds: slot.resourceIds, expectedSupervisorIds: slot.supervisorIds, ...(moving ? { rescheduleAppointmentId: moving.id, expectedAppointmentRevision: moving.revision, rescheduleReason: String(form.get('reason')) } : {}), idempotencyKey };
     }}>
-      <label className={fieldLabelClass}>Time<select className={inputClass} name="startTime" required>{slots.filter(slot => slot.available).map(slot => <option key={slot.startTime} value={slot.startTime}>{slot.time} · {slot.resourceIds.length} resources · {slot.supervisorIds.length} supervisors</option>)}</select></label>
+      <label className={fieldLabelClass}>Time<select className={inputClass} name="startTime" required>{slots.filter(slot => slot.available).map(slot => <option key={slot.startTime} value={slot.startTime}>{slot.time}{slot.supervisorIds.length ? ' · supervised' : ''}</option>)}</select></label>
       {moving && <label className={fieldLabelClass}>Reschedule reason<input className={inputClass} name="reason" maxLength={1000} required /></label>}
     </AttemptForm>}
   </div>;

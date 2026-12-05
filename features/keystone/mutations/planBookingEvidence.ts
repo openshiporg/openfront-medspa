@@ -52,7 +52,10 @@ export async function assertApprovedPlanClinicalAppointment(context: Context, pl
   const appointment = await assertPracticeRecord(context, "Appointment", appointmentId, "id metadata client { id } practice { id } location { id } provider { id }");
   const booking = (appointment.metadata as any)?.planBooking;
   if (!booking && !receipts.length) return; // Existing legacy evidence stays historical, not rewritten or upgraded.
-  if (!booking || booking.planId !== planId || booking.serviceId !== serviceId || booking.providerId !== providerId || appointment.provider?.id !== providerId || booking.clientId !== appointment.client?.id) throw new Error("Clinical preparation requires the exact appointment-owned approved plan item");
+  if (!booking) throw new Error("This visit was not booked from this plan. Book a session from the plan first");
+  if (booking.planId !== planId) throw new Error("This visit was booked from an earlier plan that was replaced. Book a session from the current plan");
+  if (booking.providerId !== providerId || appointment.provider?.id !== providerId) throw new Error("Only the provider booked for this visit can prepare the session");
+  if (!booking || booking.planId !== planId || booking.serviceId !== serviceId || booking.providerId !== providerId || appointment.provider?.id !== providerId || booking.clientId !== appointment.client?.id) throw new Error("This visit does not match the plan treatment. Book a session from the plan for this treatment");
   await loadPlanBookingEvidence(context, { planId, planItemId: booking.itemId, planClientId: booking.clientId, expectedPlanHash: booking.planHash }, { practiceId: plan.practice!.id, providerId, locationId: appointment.location!.id, serviceIds: [serviceId] });
 }
 
