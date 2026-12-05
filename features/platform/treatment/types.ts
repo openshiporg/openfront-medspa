@@ -7,6 +7,7 @@ export type TreatmentStepName =
   | 'consent'
   | 'withdrawConsent'
   | 'prepareSession'
+  | 'cancelSession'
   | 'startSession'
   | 'administration'
   | 'note'
@@ -52,6 +53,7 @@ export type TreatmentOrder = {
   indication: string | null;
   validUntil: string | null;
   signedAt: string | null;
+  createdAt: string | null;
 };
 
 export type TreatmentPlanSummary = { id: string; title: string; status: string; plannedServiceIds: string[] };
@@ -100,6 +102,8 @@ export type TreatmentWorkspace = {
     clientName: string;
     providerId: string | null;
     providerName: string | null;
+    reservedRoomIds: string[];
+    reservedDeviceIds: string[];
   };
   actorProviderId: string | null;
   services: TreatmentService[];

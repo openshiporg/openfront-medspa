@@ -26,7 +26,7 @@ import { payoutCommissions } from "./commissionWorkflows";
 import { adjustMedSpaInventory } from "./inventoryWorkflows";
 import { setResourceAvailability } from "./resourceWorkflows";
 import { configureProviderAuthorization, publishConsentTemplate, registerProviderCredential, transitionProviderAuthority } from "./authorityPackWorkflows";
-import { approveTreatmentPlan, decideContraindication, issueClinicalOrder, prepareTreatmentSession, recordConsultation, recordContraindicationFinding, recordTreatmentAdministration, signTreatmentConsent, startTreatmentSession } from "./clinicalWorkflows";
+import { approveTreatmentPlan, cancelTreatmentSession, decideContraindication, issueClinicalOrder, prepareTreatmentSession, recordConsultation, recordContraindicationFinding, recordTreatmentAdministration, signTreatmentConsent, startTreatmentSession } from "./clinicalWorkflows";
 import { appendSignedClinicalNote, transitionClinicalOrder, withdrawTreatmentConsent } from "./clinicalRecordActions";
 import { authorizeClinicalAssetAccess, createClinicalAssetIntent, grantPhotoConsent, markClinicalAssetReady, releaseClinicalAsset, tombstoneClinicalAsset, withdrawPhotoConsent } from "./clinicalAssetWorkflows";
 import { appendFollowUpAction, scheduleFollowUp, submitFollowUpResponse } from "./followUpWorkflows";
@@ -122,6 +122,7 @@ export const extendGraphqlSchema = graphql.extend((base) => ({
     approveTreatmentPlan,
     prepareTreatmentSession,
     startTreatmentSession,
+    cancelTreatmentSession,
     recordTreatmentAdministration,
     grantPhotoConsent,
     withdrawPhotoConsent,

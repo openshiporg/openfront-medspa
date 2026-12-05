@@ -15,6 +15,7 @@ const WORKSPACE_QUERY = `
       provider { id user { name } }
       lineItems { service { id name requiresConsultation requiresLotTraceability clinicalProducts { id } } }
       consents(orderBy: { createdAt: desc }, take: 50) { id status signerName signedAt effectiveUntil service { id } }
+      resourceReservations(where: { status: { equals: reserved } }, take: 20) { purpose resource { id } }
       treatmentSessions(orderBy: { createdAt: desc }, take: 50) {
         id status serviceTitle durationMinutes startedAt completedAt administrationsCount
         service { id } order { id } consent { id } room { id } device { id } supervisor { id } provider { id }
@@ -34,7 +35,7 @@ const CLIENT_QUERY = `
       }
     }
     clinicalOrders(where: { client: { id: { equals: $clientId } } }, orderBy: { createdAt: desc }, take: 30) {
-      id status indication validUntil signedAt service { id } plan { id }
+      id status indication validUntil signedAt createdAt service { id } plan { id }
     }
     treatmentPlans(where: { client: { id: { equals: $clientId } } }, orderBy: { createdAt: desc }, take: 20) {
       id title status items { status service { id } }
@@ -110,6 +111,8 @@ export async function getTreatmentWorkspace(appointmentId: string): Promise<Trea
       clientName: appointment.client.user?.name || 'Client',
       providerId: appointment.provider?.id || null,
       providerName: appointment.provider?.user?.name || null,
+      reservedRoomIds: (appointment.resourceReservations || []).filter((item: any) => item.purpose === 'room' && item.resource?.id).map((item: any) => item.resource.id),
+      reservedDeviceIds: (appointment.resourceReservations || []).filter((item: any) => item.purpose === 'device' && item.resource?.id).map((item: any) => item.resource.id),
     },
     actorProviderId: actor.providerProfile?.id || null,
     services,
@@ -149,6 +152,7 @@ export async function getTreatmentWorkspace(appointmentId: string): Promise<Trea
       indication: item.indication || null,
       validUntil: str(item.validUntil),
       signedAt: str(item.signedAt),
+      createdAt: str(item.createdAt),
     })),
     templates: (r.consentTemplateVersions || []).map((item: any) => ({
       id: item.id,
@@ -222,6 +226,8 @@ const STEP_DOCUMENTS: Record<TreatmentStepName, { field: string; document: strin
     withdrawTreatmentConsent(consentId: $consentId, reason: $reason, idempotencyKey: $idempotencyKey) { success recordId error } }` },
   prepareSession: { field: 'prepareTreatmentSession', document: `mutation($planId: ID!, $appointmentId: ID!, $orderId: ID!, $consentId: ID!, $providerId: ID!, $supervisorId: ID, $serviceId: ID!, $roomId: ID!, $deviceId: ID, $durationMinutes: Int!, $idempotencyKey: String!) {
     prepareTreatmentSession(planId: $planId, appointmentId: $appointmentId, orderId: $orderId, consentId: $consentId, providerId: $providerId, supervisorId: $supervisorId, serviceId: $serviceId, roomId: $roomId, deviceId: $deviceId, durationMinutes: $durationMinutes, idempotencyKey: $idempotencyKey) { success recordId error } }` },
+  cancelSession: { field: 'cancelTreatmentSession', document: `mutation($treatmentSessionId: ID!, $reason: String!, $idempotencyKey: String!) {
+    cancelTreatmentSession(treatmentSessionId: $treatmentSessionId, reason: $reason, idempotencyKey: $idempotencyKey) { success recordId error } }` },
   startSession: { field: 'startTreatmentSession', document: `mutation($treatmentSessionId: ID!, $protocolVersion: String!, $timeOutEvidence: JSON!, $idempotencyKey: String!) {
     startTreatmentSession(treatmentSessionId: $treatmentSessionId, protocolVersion: $protocolVersion, timeOutEvidence: $timeOutEvidence, idempotencyKey: $idempotencyKey) { success recordId error } }` },
   administration: { field: 'recordTreatmentAdministration', document: `mutation($treatmentSessionId: ID!, $orderId: ID!, $consentId: ID!, $performerId: ID!, $supervisorId: ID, $roomId: ID!, $deviceId: ID, $protocolVersion: String!, $timeOutEvidence: JSON!, $anatomicMap: JSON!, $deviceSettings: JSON, $technique: String, $immediateOutcome: String!, $aftercare: JSON!, $startedAt: String!, $completedAt: String!, $lots: JSON!, $status: String!, $idempotencyKey: String!) {

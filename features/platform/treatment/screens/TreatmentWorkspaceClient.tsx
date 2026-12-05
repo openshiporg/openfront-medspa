@@ -91,8 +91,12 @@ export function TreatmentWorkspaceClient({ data }: { data: TreatmentWorkspace })
   const administrations = data.administrations.filter((item) => item.sessionId && sessionIds.has(item.sessionId));
   const lots = useMemo(() => data.lots.filter((lot) => lot.productId && service?.clinicalProductIds.includes(lot.productId)), [data.lots, service]);
   const providerOptions = data.providers.map((item) => ({ value: item.id, label: item.name }));
-  const roomOptions = data.rooms.map((item) => ({ value: item.id, label: `${item.name}${item.readinessStatus && item.readinessStatus !== 'available' ? ` · ${humanize(item.readinessStatus)}` : ''}` }));
-  const deviceOptions = data.devices.map((item) => ({ value: item.id, label: `${item.name}${item.readinessStatus ? ` · ${humanize(item.readinessStatus)}` : ''}` }));
+  const planTitle = (id: string | null) => data.plans.find((plan) => plan.id === id)?.title || 'Plan';
+  const planOrders = activeOrders.filter((order) => order.planId && plans.some((plan) => plan.id === order.planId));
+  const bookedRooms = data.rooms.filter((item) => data.appointment.reservedRoomIds.includes(item.id));
+  const bookedDevices = data.devices.filter((item) => data.appointment.reservedDeviceIds.includes(item.id));
+  const roomOptions = (bookedRooms.length ? bookedRooms : data.rooms).map((item) => ({ value: item.id, label: `${item.name}${item.readinessStatus && item.readinessStatus !== 'available' ? ` · ${humanize(item.readinessStatus)}` : ''}` }));
+  const deviceOptions = (data.appointment.reservedRoomIds.length || bookedDevices.length ? bookedDevices : data.devices).map((item) => ({ value: item.id, label: `${item.name}${item.readinessStatus ? ` · ${humanize(item.readinessStatus)}` : ''}` }));
   const [lotRows, setLotRows] = useState(1);
 
   if (!service) return <Notice tone="zinc" title="No treatment on this appointment" />;
@@ -195,6 +199,7 @@ export function TreatmentWorkspaceClient({ data }: { data: TreatmentWorkspace })
               <span className="text-sm font-medium">{order.indication || 'Order'}</span>
               <Chip tone={['active', 'partially_fulfilled'].includes(order.status) ? 'emerald' : order.status === 'held' ? 'amber' : 'zinc'}>{humanize(order.status)}</Chip>
               <span className="text-xs text-muted-foreground">Valid until {when(order.validUntil, tz)}</span>
+              {order.planId && data.plans.some((plan) => plan.id === order.planId && plan.status !== 'active') && ['active', 'partially_fulfilled', 'held'].includes(order.status) ? <span className="text-xs text-amber-700 dark:text-amber-300">Plan replaced</span> : null}
             </div>
             {ORDER_ACTIONS[order.status] ? (
               <StepAttemptForm label="Apply" disabled={!actor} send={send('orderAction')} build={(form) => ({
@@ -296,8 +301,15 @@ export function TreatmentWorkspaceClient({ data }: { data: TreatmentWorkspace })
             <TimeOutChecks />
           </StepAttemptForm>
         ) : null}
+        {readySession ? (
+          <StepAttemptForm label="Cancel session" disabled={!actor} send={send('cancelSession')} build={(form) => ({ treatmentSessionId: readySession.id, reason: text(form, 'cancelReason') })}>
+            <Grid>
+              <Field label="Reason to cancel"><input name="cancelReason" required maxLength={500} className={inputClass} /></Field>
+            </Grid>
+          </StepAttemptForm>
+        ) : null}
         {!readySession && !liveSession ? (
-          plans.length && activeOrders.some((order) => order.planId) && effectiveConsents.length ? (
+          plans.length && planOrders.length && effectiveConsents.length ? (
             <StepAttemptForm label="Prepare session" disabled={!actor} send={send('prepareSession')} build={(form) => ({
               planId: text(form, 'planId'), appointmentId, orderId: text(form, 'orderId'), consentId: text(form, 'consentId'), providerId: actor,
               supervisorId: optional(form, 'supervisorId'), serviceId, roomId: text(form, 'roomId'), deviceId: optional(form, 'deviceId'),
@@ -305,7 +317,7 @@ export function TreatmentWorkspaceClient({ data }: { data: TreatmentWorkspace })
             })}>
               <Grid>
                 <Field label="Plan"><Select name="planId" options={plans.map((plan) => ({ value: plan.id, label: plan.title }))} /></Field>
-                <Field label="Order"><Select name="orderId" options={activeOrders.filter((order) => order.planId).map((order) => ({ value: order.id, label: `${order.indication || 'Order'} · ${humanize(order.status)}` }))} /></Field>
+                <Field label="Order"><Select name="orderId" options={planOrders.map((order) => ({ value: order.id, label: `${order.indication || 'Order'} · ${planTitle(order.planId)} · ${when(order.createdAt || order.signedAt, tz)}` }))} /></Field>
                 <Field label="Consent"><Select name="consentId" options={effectiveConsents.map((consent) => ({ value: consent.id, label: `${consent.signerName || 'Consent'} · ${when(consent.signedAt, tz)}` }))} /></Field>
                 <Field label="Room">{roomOptions.length ? <Select name="roomId" options={roomOptions} /> : <p className="text-sm text-rose-700 dark:text-rose-300">No active room</p>}</Field>
                 <Field label="Device"><Select name="deviceId" required={false} empty="None" options={deviceOptions} /></Field>
@@ -313,7 +325,7 @@ export function TreatmentWorkspaceClient({ data }: { data: TreatmentWorkspace })
                 <Field label="Duration (min)"><input name="durationMinutes" type="number" min={1} step={1} required defaultValue={data.appointment.duration || 60} className={inputClass} /></Field>
               </Grid>
             </StepAttemptForm>
-          ) : <p className="text-sm text-muted-foreground">Needs an active plan, a plan order and effective consent</p>
+          ) : <p className="text-sm text-muted-foreground">{plans.length && activeOrders.some((order) => order.planId) && !planOrders.length ? 'The order belongs to a plan that was replaced. Issue a new order on the current plan' : 'Needs an active plan, a plan order and effective consent'}</p>
         ) : null}
       </Step>
 
