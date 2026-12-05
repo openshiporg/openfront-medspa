@@ -5,13 +5,16 @@ import {
   Chip, ErrorState, Fact, MetricStrip, PageHeader, Panel, PillLink, PlatformPage, StatusDot, TitleStatus, Track, usd,
 } from '@/features/platform/components/medspa-ui';
 import { getTreatment } from '../actions/catalog';
+import { getAuthenticatedUser } from '@/features/dashboard/actions/auth';
+import { canOpenPlatformRoute } from '@/features/dashboard/lib/sidebarAccess';
 import { CLINICAL_FLAGS } from '../types';
 import { TreatmentFormSheet } from '../components/TreatmentFormSheet';
 import { TreatmentStatusToggle } from '../components/TreatmentStatusToggle';
 import { VariantsPanel } from '../components/VariantsPanel';
 
 export async function TreatmentDetailPage({ id }: { id: string }) {
-  const result = await getTreatment(id);
+  const [result, viewer] = await Promise.all([getTreatment(id), getAuthenticatedUser()]);
+  const canOpenResources = canOpenPlatformRoute('resources', viewer.success ? viewer.data?.authenticatedItem : null);
   const base = [{ label: 'Treatments', href: '/dashboard/platform/catalog' }];
 
   if (result.status === 'missing') notFound();
@@ -64,7 +67,7 @@ export async function TreatmentDetailPage({ id }: { id: string }) {
           <Panel title="Clinical requirements">
             {flags.length ? <div className="flex flex-wrap gap-1.5">{flags.map((flag) => <Chip key={flag.key} tone="amber">{flag.label}</Chip>)}</div> : <p className="text-sm text-muted-foreground">None</p>}
           </Panel>
-          <Panel title="Rooms & devices" actions={<Track><PillLink href="/dashboard/platform/resources" size="sm">Manage</PillLink></Track>}>
+          <Panel title="Rooms & devices" actions={canOpenResources ? <Track><PillLink href="/dashboard/platform/resources" size="sm">Manage</PillLink></Track> : undefined}>
             {treatment.requiredResources.length ? (
               <ul className="grid gap-2">
                 {treatment.requiredResources.map((resource) => <li key={resource.id} className="flex items-center gap-2 text-sm"><StatusDot tone="emerald" />{resource.name}<span className="text-xs text-muted-foreground">{resource.type}</span></li>)}

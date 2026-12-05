@@ -35,6 +35,10 @@ function attentionTone(status?: string | null, occurredAt?: string | null): Tone
 export async function AdministrationHubPage() {
   const [counts, workspace, viewer] = await Promise.all([getCounts(), getMedSpaWorkspace('administration'), getAuthenticatedUser()]);
   const canOpenStaff = canOpenPlatformRoute('staff', viewer.success ? viewer.data?.authenticatedItem : null);
+  const viewerUser = viewer.success ? viewer.data?.authenticatedItem : null;
+  const canOpenResources = canOpenPlatformRoute('resources', viewerUser);
+  // The readiness list is practice-management data; other roles don't get the panel at all.
+  const canSeeAttention = !viewerUser || viewerUser.role?.canManagePractice === true;
   const breadcrumbs = [{ label: 'Practice' }];
 
   if (!counts) {
@@ -59,7 +63,7 @@ export async function AdministrationHubPage() {
     { href: '/dashboard/platform/resources', title: 'Rooms & devices', value: `${counts.resources} active`, icon: DoorOpen, tone: counts.resources ? 'emerald' : 'amber' },
     { href: '/dashboard/platform/schedules', title: 'Hours', value: `${counts.schedules} weekly blocks`, icon: CalendarClock, tone: counts.schedules ? 'emerald' : 'amber' },
   ];
-  const tiles = allTiles.filter((tile) => canOpenStaff || tile.href !== '/dashboard/platform/staff');
+  const tiles = allTiles.filter((tile) => (canOpenStaff || tile.href !== '/dashboard/platform/staff') && (canOpenResources || tile.href !== '/dashboard/platform/resources'));
 
   return (
     <PlatformPage breadcrumbs={breadcrumbs}>
@@ -78,6 +82,7 @@ export async function AdministrationHubPage() {
         ))}
       </nav>
 
+      {canSeeAttention ? (
       <Panel title="Needs attention" icon={BadgeCheck} padded={false}>
         {workspace.status === 'unavailable' ? (
           <p role="alert" className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground md:px-5"><StatusDot tone="amber" />Credentials and device readiness couldn&apos;t load</p>
@@ -92,12 +97,13 @@ export async function AdministrationHubPage() {
                   </div>
                   <p className="mt-0.5 truncate text-xs text-muted-foreground">{[record.id.startsWith('credential:') ? 'Credential' : 'Room or device', record.subtitle, record.detail].filter(Boolean).join(' · ')}</p>
                 </div>
-                {record.id.startsWith('credential:') && !canOpenStaff ? null : <Track><PillLink size="sm" href={record.id.startsWith('credential:') ? '/dashboard/platform/staff' : '/dashboard/platform/resources'}>Open</PillLink></Track>}
+                {(record.id.startsWith('credential:') ? !canOpenStaff : !canOpenResources) ? null : <Track><PillLink size="sm" href={record.id.startsWith('credential:') ? '/dashboard/platform/staff' : '/dashboard/platform/resources'}>Open</PillLink></Track>}
               </li>
             ))}
           </ul>
         ) : <p className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground md:px-5"><StatusDot tone="emerald" />Credentials and devices are current</p>}
       </Panel>
+      ) : null}
     </PlatformPage>
   );
 }
