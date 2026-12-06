@@ -65,6 +65,15 @@ export function depositAppointmentAcceptsPayment(status: string | null | undefin
 }
 
 /**
+ * A "paid" notice for a deposit we already recorded as paid is a repeat, not a new payment. Providers resend
+ * notices for days, so a repeat can arrive after the visit was checked out; it must never trigger the
+ * "paid too late" refund, because that deposit was already taken off the client's total.
+ */
+export function paidDepositNoticeIsNew(sessionStatusBefore: string | null | undefined) {
+  return sessionStatusBefore !== "completed";
+}
+
+/**
  * Net deposit held for a visit, from authoritative session rows (completed minus refunded).
  * Used by checkout, which credits it against what is due.
  */

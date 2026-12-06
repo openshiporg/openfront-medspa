@@ -6,6 +6,7 @@ import {
   cardPaymentFields,
   decideDepositSettlement,
   depositAppointmentAcceptsPayment,
+  paidDepositNoticeIsNew,
   netDepositMinor,
   type DepositCheckoutFacts,
   type DepositSessionFacts,
@@ -156,4 +157,9 @@ test("a paid deposit confirms the visit on every path, so the order of Stripe's 
   // Neither path may write the visit's paid state on its own any more.
   assert.equal((webhook.match(/depositPaid: true/g) || []).length, 0);
   assert.equal((checkout.match(/depositPaid: true/g) || []).length, 2);
+});
+
+test("a repeated paid notice for an already-paid deposit is not a new payment, so it can never refund the deposit", () => {
+  assert.equal(paidDepositNoticeIsNew("completed"), false);
+  for (const status of ["pending", "requires_action", "authorized", null, undefined]) assert.equal(paidDepositNoticeIsNew(status), true, String(status));
 });

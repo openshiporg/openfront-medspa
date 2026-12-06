@@ -5,6 +5,7 @@ import { parseProviderWebhook, paymentProviderFromRecord } from "./utils/payment
 import { processRefunds, reconcileRefundFromWebhook, signalRefundRecheck } from "./refunds";
 import { applyPaidDepositToAppointment, settleDepositCheckout } from "./depositCheckout";
 import { settleHostedCheckoutWebhook } from "./hostedCheckouts";
+import { paidDepositNoticeIsNew } from "./depositCheckoutCore";
 import { enqueueRefund } from "./refunds";
 
 export type PaymentWebhookOutcome = {
@@ -184,7 +185,9 @@ export async function reconcilePaymentWebhook(
         }
       }
       if (session.appointment?.id && sessionData.purpose === "appointment_deposit") {
-        if (targetStatus === "completed") {
+        if (targetStatus === "completed" && !paidDepositNoticeIsNew(session.status)) {
+          // Repeat of a notice we already applied: nothing to do, and never a refund.
+        } else if (targetStatus === "completed") {
           // A late deposit never revives a cancelled, completed or no-show visit: the money goes back through a refund.
           // Same rule as the Checkout notice: a paid deposit confirms an open visit, whichever notice arrives first.
           const applied = await applyPaidDepositToAppointment(sudo, session.appointment.id, now);
