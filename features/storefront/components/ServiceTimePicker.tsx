@@ -62,7 +62,7 @@ export function ServiceTimePicker({ serviceId, serviceName, duration, total, dep
         disabled={(d) => d < today || Boolean(days?.length && !days.includes(d.getDay()))}
         className="altair-calendar"
       />
-      <h3 className="altair-times-heading">{date ? `Available times \u2014 ${dateLabel}` : "Available times"}</h3>
+      <h3 className="altair-times-heading">{date ? `Times on ${dateLabel}` : "Available times"}</h3>
       {loading || next === undefined ? <p role="status" className="altair-times-note">Loading times</p>
         : date && slots.length ? (
           <div className="altair-times" role="group" aria-label="Available times">

@@ -30,7 +30,7 @@ export function publishedHours(hours: LocationHours | null, style: "long" | "sho
     if (value.closed) return [{ key, day, short, hours: "Closed", closed: true }]
     const open = formatClock(value.open, style)
     const close = formatClock(value.close, style)
-    return open && close ? [{ key, day, short, hours: `${open} – ${close}`, closed: false }] : []
+    return open && close ? [{ key, day, short, hours: `${open} to ${close}`, closed: false }] : []
   })
 }
 

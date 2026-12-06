@@ -57,7 +57,7 @@ export async function BookingConfirmationPage({ params, searchParams }: Props) {
         <dl>
           <div className="sf-ticket-row"><dt>Date</dt><dd>{date}</dd></div>
           <div className="sf-ticket-row"><dt>Time</dt><dd className="sf-num">{time}</dd></div>
-          <div className="sf-ticket-row"><dt>Provider</dt><dd>{visit.providerName || "—"}</dd></div>
+          <div className="sf-ticket-row"><dt>Provider</dt><dd>{visit.providerName || "To be assigned"}</dd></div>
           <div className="sf-ticket-row"><dt>Duration</dt><dd className="sf-num">{formatDuration(visit.duration)}</dd></div>
           {visit.price !== null ? <div className="sf-ticket-row"><dt>Price</dt><dd className="sf-num">{formatPrice(visit.price / 100)}</dd></div> : null}
           {brand.addressLine ? <div className="sf-ticket-row"><dt>Location</dt><dd>{brand.addressLine}</dd></div> : null}
@@ -77,7 +77,7 @@ export async function BookingConfirmationPage({ params, searchParams }: Props) {
           : state === "not_charged" ? { tone: "off" as const, label: "Not charged" }
           : { tone: "wait" as const, label: "Due" }
         const message = state === "refunded" ? `Deposit refunded: ${refunded} returned to your card${refundedOn ? ` on ${refundedOn}` : ""}.`
-          : state === "refund_pending" ? `Refund on the way: your ${depositLabel} deposit is being returned to your card. It usually shows within 5–10 business days.`
+          : state === "refund_pending" ? `Refund on the way: your ${depositLabel} deposit is being returned to your card. It usually shows within 5 to 10 business days.`
           : state === "refund_failed" ? `Your ${depositLabel} deposit refund didn't go through yet. The practice will follow up.`
           : state === "paid" ? (open ? `${depositLabel} received. It is taken off your total at your visit.` : `${depositLabel} deposit received.`)
           : state === "not_charged" ? "No deposit was charged for this visit."

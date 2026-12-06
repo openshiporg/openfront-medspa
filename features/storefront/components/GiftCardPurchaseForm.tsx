@@ -45,7 +45,7 @@ export function GiftCardPurchaseForm() {
             <button key={value} type="button" className="sf-pill sf-pill-sm sf-num" aria-pressed={!custom && amount === value} onClick={() => { setAmount(value); setCustom("") }}>{money(value)}</button>
           ))}
         </div>
-        <label className="sf-field max-w-[14rem]">Other amount ($25–$500)
+        <label className="sf-field max-w-[14rem]">Other amount ($25 to $500)
           <input className="sf-input sf-num" type="number" inputMode="decimal" min={25} max={500} step={1} value={custom} onChange={(event) => setCustom(event.target.value)} placeholder="Custom" />
         </label>
       </fieldset>

@@ -1,7 +1,7 @@
 /** Storefront service prices arrive in whole currency units. */
 export function formatPrice(value?: number | null): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—"
-  if (value === 0) return "No charge"
+  if (value === 0) return "Complimentary"
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",

@@ -255,12 +255,12 @@ export function BookingPage({ initialServices = EMPTY_SERVICES, initialContact =
       <div className="sf-card grid gap-4 p-[var(--sf-space-md)]">
         <p className="sf-eyebrow">Your visit</p>
         <dl>
-          <div className="sf-ticket-row"><dt>Treatment</dt><dd>{service?.name || "—"}</dd></div>
+          <div className="sf-ticket-row"><dt>Treatment</dt><dd>{service?.name || "Not chosen yet"}</dd></div>
           {provider?.user?.name ? <div className="sf-ticket-row"><dt>Provider</dt><dd>{provider.user.name}</dd></div> : null}
           {dateLabel ? <div className="sf-ticket-row"><dt>Date</dt><dd>{dateLabel}</dd></div> : null}
           {selectedTimeLabel ? <div className="sf-ticket-row"><dt>Time</dt><dd className="sf-num">{selectedTimeLabel}</dd></div> : null}
-          <div className="sf-ticket-row"><dt>Duration</dt><dd className="sf-num">{service ? formatDuration(service.baseDuration) : "—"}</dd></div>
-          <div className="sf-ticket-row"><dt>Price</dt><dd className="sf-num">{service ? formatPrice(service.basePrice) : "—"}</dd></div>
+          {service ? <div className="sf-ticket-row"><dt>Duration</dt><dd className="sf-num">{formatDuration(service.baseDuration)}</dd></div> : null}
+          {service ? <div className="sf-ticket-row"><dt>Price</dt><dd className="sf-num">{formatPrice(service.basePrice)}</dd></div> : null}
         </dl>
         {service?.depositAmount ? (
           <p className="flex items-center gap-2 text-[length:var(--sf-text-xs)] text-[var(--sf-ink-3)]"><Dot tone="off" />{bookingSuccess
