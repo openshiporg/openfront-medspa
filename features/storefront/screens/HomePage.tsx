@@ -7,7 +7,7 @@ import { getFeaturedProviders } from "../lib/data/providers"
 import { getPublicPracticeImages } from "../lib/data/practiceImages"
 import { ServiceCatalogUnavailable } from "../components/ServiceCatalogUnavailable"
 import { ProviderProfilesUnavailable } from "../components/ProviderProfilesUnavailable"
-import { getStorefrontImageSrc } from "../lib/images"
+import { getStorefrontImageSrc, storefrontPhoto } from "../lib/images"
 import { publishedHours } from "../lib/hours"
 import { formatPrice } from "../lib/format"
 import { getStorefrontRooms } from "../lib/data/rooms"
@@ -28,7 +28,7 @@ export async function HomePage() {
   const hours = publishedHours(brand.hours, "short").filter(day => day.hours !== "Closed")
   return <div className="altair-home">
     <section className="altair-hero" aria-labelledby="home-heading">
-      {heroSrc ? <img className="altair-hero-photo" src={heroSrc} alt={hero?.altText || ""} /> : null}
+      {heroSrc ? <img className="altair-hero-photo" {...storefrontPhoto(heroSrc, 1440)} alt={hero?.altText || ""} fetchPriority="high" /> : null}
       <div className="altair-hero-copy">
         <h1 id="home-heading">{brand.city ? `${brand.city}’s calmest clinic.` : brand.name}</h1>
         <p>Facials, peels, light therapy and injectables, delivered by nurses and licensed estheticians.</p>
@@ -39,7 +39,7 @@ export async function HomePage() {
       {rooms.length ? <section className="altair-rooms" id="rooms" aria-labelledby="rooms-heading">
         <h2 id="rooms-heading">Our rooms</h2>
         <div className="altair-room-grid">{rooms.map(room => <Link key={room.id} href="/book">
-          <img src={room.photoUrl} alt={room.name} /><h3>{room.name}</h3>
+          <img {...storefrontPhoto(room.photoUrl, 360)} alt={room.name} /><h3>{room.name}</h3>
         </Link>)}</div>
       </section> : null}
       <section className="altair-treatments" id="treatments" aria-labelledby="treatments-heading">
@@ -57,7 +57,7 @@ export async function HomePage() {
           {providers.map(provider => {
             const src = getStorefrontImageSrc(provider.photo)
             return <Link href={`/team/${provider.id}`} key={provider.id}>
-              {src ? <img src={src} alt={provider.photo?.altText || provider.user?.name || "Provider"} /> : null}
+              {src ? <img {...storefrontPhoto(src, 360)} alt={provider.photo?.altText || provider.user?.name || "Provider"} loading="lazy" /> : null}
               <h3>{provider.user?.name || "Provider"}</h3>
               {provider.title ? <p className="altair-provider-title">{provider.title}</p> : null}
             </Link>
@@ -66,7 +66,7 @@ export async function HomePage() {
       </section>
     </div>
     <section className="altair-visit" id="visit" aria-labelledby="visit-heading">
-      {heroSrc ? <img src={heroSrc} alt="" /> : null}
+      {heroSrc ? <img {...storefrontPhoto(heroSrc, 1440)} alt="" loading="lazy" /> : null}
       <h2 id="visit-heading"><Link href="/contact">Visit</Link></h2>
       {brand.addressLine ? <Link href="/contact"><MapPin aria-hidden="true" />{brand.addressLine}</Link> : null}
       {hours.length ? <Link href="/contact"><Clock aria-hidden="true" />{hours.map(day => `${day.short} ${day.hours}`).join(", ")}</Link> : null}

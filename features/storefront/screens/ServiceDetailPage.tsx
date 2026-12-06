@@ -6,7 +6,7 @@ import { ServiceTimePicker } from "../components/ServiceTimePicker"
 import { ProviderCard } from "../components/ProviderCard"
 import { ProviderProfilesUnavailable } from "../components/ProviderProfilesUnavailable"
 import { ServiceCatalogUnavailable } from "../components/ServiceCatalogUnavailable"
-import { getStorefrontImageSrc } from "../lib/images"
+import { getStorefrontImageSrc, storefrontPhoto } from "../lib/images"
 import { formatDuration, formatPrice } from "../lib/format"
 import { getStorefrontReviews } from "../lib/data/storefrontReviews"
 import { averageRating, ReviewList, Stars } from "../components/ReviewList"
@@ -37,7 +37,7 @@ export async function ServiceDetailPage({ params }: ServiceDetailPageProps) {
     <div className="altair-detail">
       <div className="altair-detail-hero">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={imageSrc ?? undefined} alt={service.image?.altText || service.name} />
+        <img {...storefrontPhoto(imageSrc, 1440)} alt={service.image?.altText || service.name} fetchPriority="high" />
       </div>
       <div className="altair-detail-body">
         <div className="altair-detail-main">
@@ -53,7 +53,7 @@ export async function ServiceDetailPage({ params }: ServiceDetailPageProps) {
               <div>{pairs.map(other => (
                 <Link key={other.id} href={`/services/${encodeURIComponent(other.id)}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={getStorefrontImageSrc(other.image) ?? undefined} alt={other.image?.altText || other.name} />
+                  <img {...storefrontPhoto(getStorefrontImageSrc(other.image), 160)} alt={other.image?.altText || other.name} loading="lazy" />
                   <span><strong>{other.name}</strong><em>{other.basePrice === 0 ? "complimentary" : formatPrice(other.basePrice)}</em></span>
                 </Link>
               ))}</div>

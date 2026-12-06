@@ -1,5 +1,6 @@
 import Link from "next/link"
 import type { ReactNode } from "react"
+import { storefrontPhoto } from "../../lib/images"
 
 /*
  * Storefront kit. Buttons are raised pills sitting in a recessed track,
@@ -80,7 +81,7 @@ export function Lens({ src, alt, name = "", fallback = "none", className = "" }:
   }
   return (
     <span className={`sf-lens sf-dew block ${className}`}>
-      <img src={src} alt={alt || ""} loading="lazy" />
+      <img {...storefrontPhoto(src, 160)} alt={alt || ""} loading="lazy" />
     </span>
   )
 }
@@ -90,7 +91,7 @@ export function Capsule({ src, alt, className = "" }: { src?: string | null; alt
   if (!src) return null
   return (
     <span className={`sf-capsule sf-dew block ${className}`}>
-      <img src={src} alt={alt || ""} loading="lazy" />
+      <img {...storefrontPhoto(src, 360)} alt={alt || ""} loading="lazy" />
     </span>
   )
 }
