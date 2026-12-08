@@ -16,6 +16,8 @@ Openfront Med Spa is a self-hostable medical-aesthetics booking and practice-ope
 |---|---|
 | **Storefront** | [medspa.openship.org](https://medspa.openship.org) |
 | **Dashboard** | [medspa.openship.org/dashboard](https://medspa.openship.org/dashboard) |
+| **User** | `medspa@openship.org` |
+| **Password** | `XGJftk50APCqkGkYMaXqWkDb` |
 
 [Learn more →](https://openship.org/products/openfront-medspa)
 
