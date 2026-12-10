@@ -201,7 +201,7 @@ export async function settleDuesCheckout(context: Context, sessionId: string, fa
 export async function confirmDuesCheckout(context: Context, clientMembershipId: string): Promise<Result> {
   try {
     requireActorPractice(context, permissions.canManageFinance, "Finance access is required");
-    await assertPracticeRecord(context, "ClientMembership", clientMembershipId, "id");
+    await assertPracticeRecord(context, "ClientMembership", clientMembershipId);
     const sessions = (await context.sudo().query.PaymentSession.findMany({
       where: { status: { in: ["pending", "requires_action"] }, idempotencyKey: { contains: `:dues:${clientMembershipId}:` } }, orderBy: { createdAt: "desc" }, take: 10,
       query: "id providerReference data provider { id code adapter config }",

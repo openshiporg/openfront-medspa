@@ -33,3 +33,7 @@ test("a card paid for a period that is no longer open is refunded, not kept", ()
   assert.match(source, /enqueueRefund/);
   assert.match(source, /already paid or the membership is no longer active/);
 });
+
+test("confirming a card checks the membership belongs to this practice (the helper needs practice { id })", () => {
+  assert.doesNotMatch(source, /assertPracticeRecord\(context, "ClientMembership", clientMembershipId, "id"\)/);
+});
