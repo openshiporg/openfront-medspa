@@ -13494,6 +13494,7 @@ type Mutation {
   redeemUserPasswordResetToken(email: String!, token: String!, password: String!): RedeemUserPasswordResetTokenResult
   registerCustomer(name: String!, email: String!, password: String!): CustomerRegistrationResult!
   bookAppointment(rescheduleAppointmentId: ID, expectedAppointmentRevision: Int, rescheduleReason: String, planId: ID, planItemId: ID, planClientId: ID, expectedPlanHash: String, expectedResourceIds: [ID!], expectedSupervisorIds: [ID!], serviceIds: [ID!]!, providerId: ID!, locationId: ID, startTime: String!, clientName: String!, clientEmail: String!, clientPhone: String, clientNotes: String, idempotencyKey: String!): BookAppointmentResult
+  createClientFromGuestVisit(appointmentId: ID!, idempotencyKey: String!): GuestVisitClientResult
   processPayment(appointmentId: ID!, paymentMethod: String!, providerCode: String, idempotencyKey: String!, tipAmount: Int, discountAmount: Int): ProcessPaymentResult
   confirmPayment(paymentSessionId: ID!): ConfirmPaymentResult
   refundPayment(paymentSessionId: ID!, amount: Int, reason: String, idempotencyKey: String): RefundPaymentResult
@@ -13534,6 +13535,7 @@ type Mutation {
   approveTreatmentPlan(expectedConsultationHash: String, clientId: ID!, consultationId: ID!, providerId: ID!, title: String!, goals: String!, startsAt: String, endsAt: String, items: JSON!, supersedesId: ID, idempotencyKey: String!): ClinicalWorkflowResult
   prepareTreatmentSession(planId: ID!, appointmentId: ID!, orderId: ID!, consentId: ID!, providerId: ID!, supervisorId: ID, serviceId: ID!, roomId: ID!, deviceId: ID, durationMinutes: Int!, idempotencyKey: String!): ClinicalWorkflowResult
   startTreatmentSession(treatmentSessionId: ID!, protocolVersion: String!, timeOutEvidence: JSON!, idempotencyKey: String!): ClinicalWorkflowResult
+  cancelTreatmentSession(treatmentSessionId: ID!, reason: String!, idempotencyKey: String!): ClinicalWorkflowResult
   recordTreatmentAdministration(treatmentSessionId: ID!, orderId: ID!, consentId: ID!, performerId: ID!, supervisorId: ID, roomId: ID!, deviceId: ID, protocolVersion: String!, timeOutEvidence: JSON!, anatomicMap: JSON!, deviceSettings: JSON, technique: String, immediateOutcome: String!, aftercare: JSON!, startedAt: String!, completedAt: String!, lots: JSON!, status: String!, idempotencyKey: String!): ClinicalWorkflowResult
   grantPhotoConsent(clientId: ID!, appointmentId: ID, purpose: String!, mediaScope: JSON!, audienceScope: JSON!, signerName: String!, signerRole: String!, signatureEvidence: String!, effectiveUntil: String, idempotencyKey: String!): ClinicalAssetWorkflowResult
   withdrawPhotoConsent(consentId: ID!, scope: JSON, reason: String!, idempotencyKey: String!): ClinicalAssetWorkflowResult
@@ -13565,12 +13567,16 @@ type Mutation {
   acceptStaffInvitation(token: String!, name: String!, password: String!): StaffAccessWorkflowResult
   createProviderProfile(userId: ID!, role: String!, title: String, locationIds: [ID!]!, idempotencyKey: String!): StaffAccessWorkflowResult
   publishStorefrontSettings(displayName: String!, primaryLocationId: ID!, accentHue: Int!, logoSvg: String, logoHue: Int, isPublished: Boolean!, expectedRevision: Int!): StorefrontSettingsResult!
-  completeAppointmentCheckout(appointmentId: ID!, paymentMethod: String!, tipAmount: Int!, discountAmount: Int!, discountReason: String, retailItems: JSON, clientPackageId: ID, clientMembershipId: ID, idempotencyKey: String!): CompleteAppointmentCheckoutResult
+  completeAppointmentCheckout(appointmentId: ID!, paymentMethod: String!, tipAmount: Int!, discountAmount: Int!, discountReason: String, retailItems: JSON, clientPackageId: ID, clientMembershipId: ID, idempotencyKey: String!, giftCardCode: String): CompleteAppointmentCheckoutResult
+  quoteCheckoutTender(appointmentId: ID!, tipAmount: Int!, discountAmount: Int!, discountReason: String, retailItems: JSON, clientPackageId: ID, clientMembershipId: ID, giftCardCode: String): CheckoutTenderQuote!
   submitAppointmentReview(appointmentId: ID!, rating: Int!, comment: String, idempotencyKey: String!): SubmitAppointmentReviewResult!
   requestWaitlistSpot(serviceId: ID!, providerId: ID, preferredDays: [String!], preferredTimeRange: String, notes: String, idempotencyKey: String!): RequestWaitlistSpotResult!
   cancelGuestAppointment(appointmentId: ID!, token: String!, reason: String): CancelGuestAppointmentResult!
   startDepositCheckout(appointmentId: ID!, token: String): StorefrontDepositResult!
-  startCardCheckout(appointmentId: ID!, tipAmount: Int!, discountAmount: Int!, discountReason: String, retailItems: JSON, clientPackageId: ID, clientMembershipId: ID): DeskCardCheckoutResult!
+  startCardCheckout(appointmentId: ID!, tipAmount: Int!, discountAmount: Int!, discountReason: String, retailItems: JSON, clientPackageId: ID, clientMembershipId: ID, giftCardCode: String): DeskCardCheckoutResult!
+  collectMembershipDuesCash(clientMembershipId: ID!, idempotencyKey: String!): MembershipDuesResult!
+  startMembershipDuesCard(clientMembershipId: ID!): MembershipDuesResult!
+  confirmMembershipDuesCard(clientMembershipId: ID!): MembershipDuesResult!
   confirmCardCheckout(appointmentId: ID!): DeskCardCheckoutResult!
   purchaseGiftCardOnline(amount: Int!, purchaserName: String!, purchaserEmail: String!, recipientName: String, recipientEmail: String, message: String): PurchaseGiftCardOnlineResult!
   confirmGiftCardOnline(ref: ID!, token: String!): StorefrontGiftCardPurchase
@@ -13602,6 +13608,12 @@ type BookAppointmentResult {
   appointmentId: ID
   error: String
   accessToken: String
+}
+
+type GuestVisitClientResult {
+  success: Boolean!
+  clientId: ID
+  error: String
 }
 
 type ProcessPaymentResult {
@@ -13830,6 +13842,15 @@ type CompleteAppointmentCheckoutResult {
   error: String
 }
 
+type CheckoutTenderQuote {
+  success: Boolean!
+  error: String
+  amountDue: Int
+  giftCardLast4: String
+  giftCardApplied: Int
+  giftCardBalanceAfter: Int
+}
+
 type SubmitAppointmentReviewResult {
   success: Boolean!
   recordId: ID
@@ -13861,6 +13882,14 @@ type DeskCardCheckoutResult {
   url: String
   amount: Int
   outcome: String
+}
+
+type MembershipDuesResult {
+  success: Boolean!
+  recordId: ID
+  url: String
+  outcome: String
+  error: String
 }
 
 type PurchaseGiftCardOnlineResult {

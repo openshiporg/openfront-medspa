@@ -45,6 +45,7 @@ import { enrollClientMembership, issueGiftCard, sellClientPackage, upsertMembers
 import { createPurchaseOrder, transitionPurchaseOrder, upsertProduct } from "./procurementWorkflows";
 import { upsertFormTemplate, upsertIntakeForm } from "./formWorkflows";
 import { confirmDepositCheckout, startDepositCheckout } from "../depositCheckout";
+import { collectMembershipDuesCash, confirmMembershipDuesCard, startMembershipDuesCard } from "../membershipDues";
 import { confirmCardCheckout, confirmGiftCardOnline, purchaseGiftCardOnline, startCardCheckout } from "../hostedCheckouts";
 import { cancelGuestAppointment, clientIntakeForms, requestWaitlistSpot, storefrontAppointment, storefrontReviews, submitAppointmentReview } from "./storefrontClientWorkflows";
 
@@ -161,6 +162,9 @@ export const extendGraphqlSchema = graphql.extend((base) => ({
     cancelGuestAppointment,
     startDepositCheckout,
     startCardCheckout,
+    collectMembershipDuesCash,
+    startMembershipDuesCard,
+    confirmMembershipDuesCard,
     confirmCardCheckout,
     purchaseGiftCardOnline,
     confirmGiftCardOnline,

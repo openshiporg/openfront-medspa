@@ -146,3 +146,33 @@ export async function adjustGiftCardBalance(input: { giftCardId: string; action:
   if (result.success) revalidatePath(PATH);
   return { success: result.success, recordId: result.giftCardId, error: result.error };
 }
+
+type DuesResult = { success: boolean; recordId: string | null; url: string | null; outcome: string | null; error: string | null };
+
+async function duesCall(mutation: string, field: string, variables: Record<string, unknown>): Promise<DuesResult> {
+  const response = await keystoneClient<Record<string, DuesResult>>(mutation, variables).catch(() => null);
+  if (!response?.success) return { success: false, recordId: null, url: null, outcome: null, error: 'Not saved. Check the list before retrying.' };
+  const result = response.data[field];
+  if (result?.success) revalidatePath(PATH);
+  return { success: Boolean(result?.success), recordId: result?.recordId ?? null, url: result?.url ?? null, outcome: result?.outcome ?? null, error: result?.error ?? null };
+}
+
+/** Monthly dues taken in cash at the desk. One press records one billing period. */
+export async function collectDuesCash(input: { clientMembershipId: string; idempotencyKey: string }) {
+  return duesCall(`mutation CollectDuesCash($clientMembershipId: ID!, $idempotencyKey: String!) {
+    collectMembershipDuesCash(clientMembershipId: $clientMembershipId, idempotencyKey: $idempotencyKey) { success recordId url outcome error }
+  }`, 'collectMembershipDuesCash', input);
+}
+
+/** Opens Stripe Checkout for exactly the plan's monthly price. The period is paid when Stripe says so. */
+export async function startDuesCard(clientMembershipId: string) {
+  return duesCall(`mutation StartDuesCard($clientMembershipId: ID!) {
+    startMembershipDuesCard(clientMembershipId: $clientMembershipId) { success recordId url outcome error }
+  }`, 'startMembershipDuesCard', { clientMembershipId });
+}
+
+export async function confirmDuesCard(clientMembershipId: string) {
+  return duesCall(`mutation ConfirmDuesCard($clientMembershipId: ID!) {
+    confirmMembershipDuesCard(clientMembershipId: $clientMembershipId) { success recordId url outcome error }
+  }`, 'confirmMembershipDuesCard', { clientMembershipId });
+}

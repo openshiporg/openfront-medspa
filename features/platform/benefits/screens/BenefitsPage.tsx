@@ -9,6 +9,7 @@ import {
 import { PracticeSetupState } from '@/features/platform/components/PracticeSetupState';
 import { hasPracticeSetup } from '@/features/platform/lib/practiceSetup';
 import { getBenefitsData } from '../actions/benefits';
+import { CollectDues } from '../components/CollectDues';
 import { BENEFIT_TABS, type BenefitsTab, type ClientMembershipRow, type ClientPackageRow, type GiftCardRow, type MembershipPlan, type PackagePlan, type ServiceOption } from '../types';
 import {
   AcceptTermsSheet, EnrollMembershipSheet, GiftCardBalanceSheet, IssueGiftCardSheet, MembershipPlanSheet, MembershipTransitionSheet,
@@ -59,7 +60,7 @@ function countBy<T>(rows: T[], key: (row: T) => string | null | undefined) {
   return out;
 }
 
-export async function BenefitsPage({ searchParams }: { searchParams?: Promise<{ tab?: string; status?: string }> }) {
+export async function BenefitsPage({ searchParams }: { searchParams?: Promise<{ tab?: string; status?: string; dues?: string; member?: string }> }) {
   const params = searchParams ? await searchParams : {};
   const tab = (BENEFIT_TABS.find((item) => item.value === params.tab)?.value || 'plans') as BenefitsTab;
   const status = params.status || 'all';
@@ -89,7 +90,7 @@ export async function BenefitsPage({ searchParams }: { searchParams?: Promise<{ 
       <SegmentTabs label="Benefits" active={tab} tabs={tabs} />
       {tab === 'plans' ? <PlansTab plans={data.memberships} services={data.services} /> : null}
       {tab === 'packages' ? <PackagesTab packages={data.packages} services={data.services} /> : null}
-      {tab === 'memberships' ? <ClientMembershipsTab rows={data.clientMemberships} status={status} /> : null}
+      {tab === 'memberships' ? <ClientMembershipsTab rows={data.clientMemberships} status={status} returningMember={params.dues === 'return' ? params.member : undefined} /> : null}
       {tab === 'client-packages' ? <ClientPackagesTab rows={data.clientPackages} status={status} /> : null}
       {tab === 'gift-cards' ? <GiftCardsTab rows={data.giftCards} /> : null}
     </PlatformPage>
@@ -140,7 +141,7 @@ function PackagesTab({ packages, services }: { packages: PackagePlan[]; services
   );
 }
 
-function ClientMembershipsTab({ rows, status }: { rows: ClientMembershipRow[]; status: string }) {
+function ClientMembershipsTab({ rows, status, returningMember }: { rows: ClientMembershipRow[]; status: string; returningMember?: string }) {
   const counts = countBy(rows, (row) => row.status);
   const visible = status === 'all' ? rows : rows.filter((row) => row.status === status);
   const active = rows.filter((row) => row.status === 'active');
@@ -172,6 +173,7 @@ function ClientMembershipsTab({ rows, status }: { rows: ClientMembershipRow[]; s
                   </Track>
                 ) : null}
               >
+                {agreement && row.status === 'active' && Number(row.membership?.monthlyPrice) > 0 ? <div className="mb-3"><CollectDues membershipId={row.id} price={usd(row.membership?.monthlyPrice)} returning={returningMember === row.id} /></div> : null}
                 <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <Fact label="Terms">{agreement ? <span className="inline-flex items-center gap-1.5"><StatusDot tone="emerald" />{agreement.termsVersion} · {date(agreement.acceptedAt)}</span> : <span className="inline-flex items-center gap-1.5 text-rose-700 dark:text-rose-300"><StatusDot tone="rose" />Not accepted</span>}</Fact>
                   <Fact label="Discount">{row.membership?.discountPercent || 0}%</Fact>

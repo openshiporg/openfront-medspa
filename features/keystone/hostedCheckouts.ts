@@ -10,6 +10,7 @@ import { createProviderCheckout, getProviderCheckoutStatus, paymentProviderFromR
 import { cardPaymentFields, decideDepositSettlement, type DepositCheckoutFacts } from "./depositCheckoutCore";
 import { onlineDepositProvider } from "./depositCheckout";
 import { enqueueRefund, paymentLifecycleTransaction, processRefunds } from "./refunds";
+import { settleDuesCheckout } from "./membershipDues";
 import { CardAmountMismatch, CheckoutQuote, runControlledCheckout, type CheckoutArgs } from "./mutations/completeAppointmentCheckout";
 
 /*
@@ -22,7 +23,7 @@ import { CardAmountMismatch, CheckoutQuote, runControlledCheckout, type Checkout
  */
 
 type Sudo = ReturnType<Context["sudo"]>;
-export const HOSTED_PURPOSES = new Set(["checkout_card", "gift_card"]);
+export const HOSTED_PURPOSES = new Set(["checkout_card", "gift_card", "membership_dues"]);
 
 function dataOf(session: { data?: unknown } | null | undefined): Record<string, any> {
   return session?.data && typeof session.data === "object" ? session.data as Record<string, any> : {};
@@ -366,6 +367,11 @@ export async function settleHostedCheckoutWebhook(context: Context, providerId: 
   const sessionId = target[0].id as string;
   if (dataOf(target[0]).purpose === "checkout_card") {
     const settled = await settleDeskCardCheckout(context, sessionId, checkout);
+    if (settled.refundAttemptId) await processRefunds(context, [settled.refundAttemptId]).catch(() => undefined);
+    return { applied: settled.outcome !== "none", outcome: settled.outcome };
+  }
+  if (dataOf(target[0]).purpose === "membership_dues") {
+    const settled = await settleDuesCheckout(context, sessionId, checkout);
     if (settled.refundAttemptId) await processRefunds(context, [settled.refundAttemptId]).catch(() => undefined);
     return { applied: settled.outcome !== "none", outcome: settled.outcome };
   }
