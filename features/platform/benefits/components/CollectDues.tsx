@@ -23,7 +23,7 @@ export function CollectDues({ membershipId, price, returning }: { membershipId: 
     setBusy(false);
     if (result.outcome === 'completed') { setMessage('Card payment received. Dues are paid for this month.'); router.replace('/dashboard/platform/benefits?tab=memberships'); router.refresh(); return; }
     if (result.outcome === 'refund_queued') { setMessage('This month was already paid, so the extra card charge is being refunded.'); router.refresh(); return; }
-    setMessage(result.error || 'No card payment has gone through yet.');
+    setMessage(result.error || 'No card payment is waiting. If you just paid, the next bill date above already shows it.');
   }
   useEffect(() => { if (returning && !checked.current) { checked.current = true; void check(); } });
 
