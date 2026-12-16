@@ -391,21 +391,21 @@ export function BookingPage({ initialServices = EMPTY_SERVICES, initialContact =
             <form onSubmit={handleSubmit} aria-labelledby="step-details" className="grid gap-[var(--sf-space-md)]">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <h2 id="step-details" className="sf-display text-[length:var(--sf-text-2xl)]">Your details</h2>
-                <div className="sf-track"><button type="button" onClick={() => setStep(3)} className="sf-pill sf-pill-sm"><ArrowLeft />Time</button></div>
+                <div className="sf-track"><button type="button" disabled={submitting} onClick={() => setStep(3)} className="sf-pill sf-pill-sm"><ArrowLeft />Time</button></div>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <label htmlFor="booking-name" className="sf-field sm:col-span-2">Full name
-                  <input id="booking-name" type="text" required autoComplete="name" value={clientInfo.name} onChange={(e) => setClientInfo({ ...clientInfo, name: e.target.value })} className="sf-input" />
+                  <input id="booking-name" readOnly={submitting} type="text" required autoComplete="name" value={clientInfo.name} onChange={(e) => setClientInfo({ ...clientInfo, name: e.target.value })} className="sf-input" />
                 </label>
                 <label htmlFor="booking-email" className="sf-field">Email
-                  <input id="booking-email" type="email" required autoComplete="email" value={clientInfo.email} onChange={(e) => setClientInfo({ ...clientInfo, email: e.target.value })} className="sf-input" />
+                  <input id="booking-email" readOnly={submitting} type="email" required autoComplete="email" value={clientInfo.email} onChange={(e) => setClientInfo({ ...clientInfo, email: e.target.value })} className="sf-input" />
                 </label>
                 <label htmlFor="booking-phone" className="sf-field">Phone
-                  <input id="booking-phone" type="tel" required autoComplete="tel" value={clientInfo.phone} onChange={(e) => setClientInfo({ ...clientInfo, phone: e.target.value })} className="sf-input" />
+                  <input id="booking-phone" readOnly={submitting} type="tel" required autoComplete="tel" value={clientInfo.phone} onChange={(e) => setClientInfo({ ...clientInfo, phone: e.target.value })} className="sf-input" />
                 </label>
                 <label htmlFor="booking-notes" className="sf-field sm:col-span-2">Notes for your provider <span className="font-normal text-[var(--sf-ink-3)]">Optional</span>
-                  <textarea id="booking-notes" value={clientInfo.notes} onChange={(e) => setClientInfo({ ...clientInfo, notes: e.target.value })} className="sf-input" />
+                  <textarea id="booking-notes" readOnly={submitting} value={clientInfo.notes} onChange={(e) => setClientInfo({ ...clientInfo, notes: e.target.value })} className="sf-input" />
                 </label>
               </div>
 
