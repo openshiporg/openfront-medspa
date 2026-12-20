@@ -82,7 +82,12 @@ export const getServicesGroupedByCategory = cache(async function (): Promise<Ser
       ${SERVICE_FIELDS}
       query GetServicesByCategory($practiceSlug: String!) {
         serviceCategories(
-          where: { isVisible: { equals: true }, practice: ${PUBLISHED_PRACTICE} }
+          # Filter before take: a signed-in manager can also see empty categories.
+          where: {
+            isVisible: { equals: true }
+            practice: ${PUBLISHED_PRACTICE}
+            services: { some: { status: { equals: active }, isPublic: { equals: true }, practice: ${PUBLISHED_PRACTICE} } }
+          }
           orderBy: [{ createdAt: asc }, { name: asc }]
           take: 50
         ) {
