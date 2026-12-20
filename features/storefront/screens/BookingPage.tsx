@@ -63,8 +63,11 @@ export function BookingPage({ initialServices = EMPTY_SERVICES, initialContact =
   const [step, setStep] = useState(1)
   const [selectedService, setSelectedService] = useState<string | null>(preselectedService)
   const [selectedProvider, setSelectedProvider] = useState<string | null>(preselectedProvider)
-  const preDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(searchParams?.get("date") ?? "")
-  const [selectedDate, setSelectedDate] = useState<Date | undefined>(() => preselectedProvider && preDate ? new Date(Number(preDate[1]), Number(preDate[2]) - 1, Number(preDate[3])) : undefined)
+  const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(searchParams?.get("date") ?? "")
+  // Date normalizes impossible links such as February 30 into a different visit.
+  const candidateDate = dateParts && new Date(Number(dateParts[1]), Number(dateParts[2]) - 1, Number(dateParts[3]))
+  const preDate = candidateDate && localDateKey(candidateDate) === dateParts?.[0] ? candidateDate : undefined
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(() => preselectedProvider ? preDate : undefined)
   const [selectedTime, setSelectedTime] = useState<string | null>(preselectedProvider && preDate ? searchParams?.get("time") ?? null : null)
   const [clientInfo, setClientInfo] = useState<ClientInfo>({ name: initialContact?.name || "", email: initialContact?.email || "", phone: initialContact?.phone || "", notes: "" })
 
@@ -163,7 +166,9 @@ export function BookingPage({ initialServices = EMPTY_SERVICES, initialContact =
 
   const service = services.find((s) => s.id === selectedService)
   const provider = providers.find((s) => s.id === selectedProvider)
-  const selectedTimeLabel = availableSlots.find((slot) => slot.startTime === selectedTime)?.label || null
+  const selectedSlot = availableSlots.find((slot) => slot.startTime === selectedTime)
+  const selectedTimeLabel = selectedSlot?.label || null
+  const canContinue = providerLoadStatus === 'loaded' && Boolean(provider && selectedDate && selectedSlot) && !loadingSlots
   const orderedProviders = preselectedProvider
     ? [...providers].sort((a, b) => Number(b.id === preselectedProvider) - Number(a.id === preselectedProvider))
     : providers
@@ -191,14 +196,16 @@ export function BookingPage({ initialServices = EMPTY_SERVICES, initialContact =
   }
 
   function handleDateSelect(date: Date | undefined) {
-    setSelectedDate(current => current?.getTime() === date?.getTime() ? current : date)
+    // Reselecting the same calendar day does not trigger the availability effect.
+    if (date && selectedDate && localDateKey(date) === localDateKey(selectedDate)) return
+    setSelectedDate(date)
     setSelectedTime(null)
     setAvailableSlots(current => current.length ? [] : current)
     setError(null)
   }
 
   const handleDateTimeConfirm = () => {
-    if (providerLoadStatus === 'loaded' && provider && selectedDate && selectedTime) {
+    if (canContinue) {
       setStep(4)
       setError(null)
     }
@@ -380,7 +387,7 @@ export function BookingPage({ initialServices = EMPTY_SERVICES, initialContact =
                 <WaitlistOffer serviceId={selectedService} providerId={selectedProvider} date={selectedDate} signedIn={Boolean(initialContact)} />
               ) : null}
               <div className="sf-track self-start">
-                <button type="button" onClick={handleDateTimeConfirm} disabled={!selectedDate || !selectedTime} className="sf-pill sf-pill-primary">
+                <button type="button" onClick={handleDateTimeConfirm} disabled={!canContinue} className="sf-pill sf-pill-primary">
                   Continue<ArrowRight />
                 </button>
               </div>

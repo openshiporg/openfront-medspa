@@ -33,3 +33,73 @@ test('idle fields are editable and Time returns to step three', () => {
   back.onClick()
   assert.equal(state.step,3)
 })
+
+// Exercise local calendar state only. No booking, provider, or availability calls.
+function section(start, end) {
+  const from = page.indexOf(start), to = page.indexOf(end, from + start.length)
+  assert.ok(from >= 0 && to > from)
+  return page.slice(from, to)
+}
+const pickerCode = [
+  section('function localDateKey', 'const STEPS'),
+  section('  const [selectedProvider,', '  const [clientInfo,'),
+  section('  const [availableSlots,', '  const [submitting,'),
+  section('  const provider = providers.find', '  const orderedProviders'),
+  section('  function handleDateSelect', '  const handleSubmit ='),
+  'return { selectedDate, selectedTime, availableSlots, handleDateSelect, handleDateTimeConfirm, button: (',
+  section('<button type="button" onClick={handleDateTimeConfirm}', '</button>') + '</button>) }',
+].join('\n')
+const picker = ts.transpileModule('export function render() {\n' + pickerCode + '\n}', {
+  fileName: 'calendar.tsx', reportDiagnostics: true,
+  compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX},
+})
+assert.deepEqual(picker.diagnostics, [])
+const instant = '2032-02-29T17:00:00.000Z'
+const opening = {startTime: instant, label: '11:00 AM'}
+function calendar({date='2032-02-29', time=instant, slots=[opening], loading=false} = {}) {
+  const exports = {}, steps = [], state = [], names = ['provider','date','time','slots','loading']
+  let index = 0
+  function useState(initial) {
+    const i = index++
+    if (!(i in state)) state[i] = typeof initial === 'function' ? initial() : initial
+    return [state[i], update => { state[i] = typeof update === 'function' ? update(state[i]) : update }]
+  }
+  const ports = { ArrowRight:'span', useState, preselectedProvider:'p', providers:[{id:'p'}],
+    providerLoadStatus:'loaded', searchParams:{get:name=>({date,time})[name]},
+    setStep:value=>steps.push(value), setError:()=>{} }
+  Function('exports','require',...Object.keys(ports),picker.outputText)(exports,require,...Object.values(ports))
+  function read() { index=0;const model=exports.render();assert.equal(index,names.length);return model }
+  read(); state[names.indexOf('slots')]=slots; state[names.indexOf('loading')]=loading
+  return {read,steps}
+}
+test('same-day press retains openings and exact selected time',()=>{
+  const {read}=calendar(); const first=read()
+  first.handleDateSelect(new Date(2032,1,29))
+  assert.equal(read().selectedDate,first.selectedDate)
+  assert.deepEqual(read().availableSlots,[opening]);assert.equal(read().selectedTime,instant)
+})
+test('same calendar day with a different clock does not wipe unpicked times',()=>{
+  const {read}=calendar({time:null});read().handleDateSelect(new Date(2032,1,29,12))
+  assert.deepEqual(read().availableSlots,[opening]);assert.equal(read().selectedTime,null)
+})
+test('new day clears the old selection and blocks Continue',()=>{
+  const {read,steps}=calendar();read().handleDateSelect(new Date(2032,2,1))
+  const next=read();assert.equal(next.selectedDate.getDate(),1);assert.equal(next.selectedTime,null)
+  assert.deepEqual(next.availableSlots,[]);assert.equal(next.button.props.disabled,true)
+  next.handleDateTimeConfirm();assert.deepEqual(steps,[])
+})
+for (const date of ['2031-02-29','2032-02-30','2032-04-31','2032-13-01','2032-01-00']) {
+  test('impossible link does not roll to another day: '+date,()=>{
+    const {read}=calendar({date});assert.equal(read().selectedDate,undefined);assert.equal(read().selectedTime,null)
+  })
+}
+for (const [name,opts] of Object.entries({
+  loading:{loading:true}, unverified:{slots:[]}, 'same label but different instant':{slots:[{...opening,startTime:'2032-02-29T18:00:00.000Z'}]},
+})) test(name+' cannot advance a handoff',()=>{
+  const {read,steps}=calendar(opts), model=read();model.handleDateTimeConfirm()
+  assert.deepEqual(steps,[]);assert.equal(model.button.props.disabled,true)
+})
+test('verified leap-day handoff still advances',()=>{
+  const {read,steps}=calendar(), model=read();assert.equal(model.selectedDate.getDate(),29)
+  assert.equal(model.button.props.disabled,false);model.button.props.onClick();assert.deepEqual(steps,[4])
+})
