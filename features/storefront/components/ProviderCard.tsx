@@ -8,9 +8,11 @@ interface ProviderCardProps {
   variant?: "default" | "compact"
   showSpecializations?: boolean
   linked?: boolean
+  fromService?: string
 }
 
-export function ProviderCard({ provider, variant = "default", showSpecializations = true, linked = true }: ProviderCardProps) {
+export function ProviderCard({ provider, variant = "default", showSpecializations = true, linked = true, fromService }: ProviderCardProps) {
+  const href = `/team/${encodeURIComponent(provider.id)}${fromService ? `?fromService=${encodeURIComponent(fromService)}` : ""}`
   const name = provider.user?.name || "Provider"
   const photoUrl = getStorefrontImageSrc(provider.photo)
   const treatments = provider.specializations.slice(0, 3).map((service) => service.name)
@@ -27,7 +29,7 @@ export function ProviderCard({ provider, variant = "default", showSpecialization
       </>
     )
     const className = "sf-card sf-card-row p-3 pr-5"
-    return linked ? <Link href={`/team/${provider.id}`} className={`${className} sf-card-link`}>{body}</Link> : <div className={className}>{body}</div>
+    return linked ? <Link href={href} className={`${className} sf-card-link`}>{body}</Link> : <div className={className}>{body}</div>
   }
 
   const body = (
@@ -44,6 +46,6 @@ export function ProviderCard({ provider, variant = "default", showSpecialization
     </>
   )
   return linked
-    ? <Link href={`/team/${provider.id}`} className="sf-card-link block">{body}</Link>
+    ? <Link href={href} className="sf-card-link block">{body}</Link>
     : <div>{body}</div>
 }

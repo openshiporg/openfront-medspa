@@ -9,27 +9,32 @@ import { pad2 } from "../lib/format"
 import { getStorefrontReviews } from "../lib/data/storefrontReviews"
 import { ReviewList } from "../components/ReviewList"
 
-interface ProviderDetailPageProps { params: Promise<{ id: string }> }
+interface ProviderDetailPageProps {
+  params: Promise<{ id: string }>
+  searchParams?: Promise<{ fromService?: string | string[] }>
+}
 
-export async function ProviderDetailPage({ params }: ProviderDetailPageProps) {
+export async function ProviderDetailPage({ params, searchParams }: ProviderDetailPageProps) {
   const { id } = await params
+  const fromService = (await searchParams)?.fromService
   const result = await getProviderById(id)
   if (result.status === "unavailable") {
     return (
       <div className="sf-container sf-page-pad">
-        <ProviderProfilesUnavailable retryHref={`/team/${encodeURIComponent(id)}`} />
+        <ProviderProfilesUnavailable retryHref={`/team/${encodeURIComponent(id)}${typeof fromService === "string" && fromService ? `?fromService=${encodeURIComponent(fromService)}` : ""}`} />
       </div>
     )
   }
   if (!result.data) notFound()
   const provider = result.data
+  const origin = typeof fromService === "string" ? provider.specializations.find(service => service.id === fromService) : undefined
   const name = provider.user?.name || "Provider"
   const photoUrl = getStorefrontImageSrc(provider.photo)
   const reviews = await getStorefrontReviews({ providerId: provider.id, take: 6 })
 
   return (
     <div className="sf-container sf-page-pad">
-      <Track><Link href="/team" className="sf-pill sf-pill-sm"><ArrowLeft />Providers</Link></Track>
+      <Track><Link href={origin ? `/services/${encodeURIComponent(origin.id)}` : "/team"} className="sf-pill sf-pill-sm"><ArrowLeft />{origin ? origin.name : "Providers"}</Link></Track>
 
       <div className="mt-[var(--sf-space-lg)] grid gap-[var(--sf-space-xl)] md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] lg:gap-[var(--sf-space-2xl)]">
         <Capsule src={photoUrl} alt={provider.photo?.altText || name} name={name} className="w-[min(100%,16rem)] md:w-full" />
@@ -44,7 +49,7 @@ export async function ProviderDetailPage({ params }: ProviderDetailPageProps) {
               <h2 id="treatments-heading" className="sf-eyebrow mb-3">Treatments</h2>
               <div className="sf-ledger">
                 {provider.specializations.map((service, index) => (
-                  <Link key={service.id} href={`/services/${service.id}`} className="sf-ledger-row">
+                  <Link key={service.id} href={`/services/${encodeURIComponent(service.id)}`} className="sf-ledger-row">
                     <span className="sf-ledger-index">{pad2(index + 1)}</span>
                     <span className="sf-ledger-name">{service.name}</span>
                     <span className="sf-ledger-figures"><ArrowUpRight className="size-4 text-[var(--sf-ink-3)]" aria-hidden="true" /></span>

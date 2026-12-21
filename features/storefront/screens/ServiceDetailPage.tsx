@@ -66,7 +66,7 @@ export async function ServiceDetailPage({ params }: ServiceDetailPageProps) {
               <ProviderProfilesUnavailable retryHref={`/services/${encodeURIComponent(id)}`} />
             ) : providers.length ? (
               <div className="grid gap-3 sm:grid-cols-2">
-                {providers.map((provider) => <ProviderCard key={provider.id} provider={provider} variant="compact" showSpecializations={false} />)}
+                {providers.map((provider) => <ProviderCard key={provider.id} provider={provider} fromService={id} variant="compact" showSpecializations={false} />)}
               </div>
             ) : (
               <p role="status">No providers listed for this treatment</p>
