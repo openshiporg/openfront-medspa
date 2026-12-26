@@ -35,7 +35,11 @@ function formatTime(value?: string | null, timeZone = 'UTC') {
 
 function formatDay(value?: string | null, timeZone = 'UTC') {
   if (!value) return 'No date';
-  return new Date(value).toLocaleDateString('en-US', { timeZone, weekday: 'long', month: 'short', day: 'numeric' });
+  const date = new Date(value);
+  const yearOf = (at: Date) => at.toLocaleDateString('en-US', { timeZone, year: 'numeric' });
+  // Completed and All reach back years, so a day outside this year names its year.
+  const year = yearOf(date) === yearOf(new Date()) ? undefined : 'numeric';
+  return date.toLocaleDateString('en-US', { timeZone, weekday: 'long', month: 'short', day: 'numeric', year });
 }
 
 function serviceTotal(appointment: PlatformAppointment) {
